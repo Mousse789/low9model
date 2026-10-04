@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Add a 0-100 confidence score to WEEKLY LOW-9 hits using model.json (pure stdlib).
 Score = model's estimated probability that the 8-week forward return is positive.
-Runs after low9_fetch_pe.py (needs mktcap). Usage: low9_score.py --in X.json --out Y.json"""
-import json, math, argparse
+Runs after fetch_pe.py (needs mktcap). Usage: score.py --in X.json --out Y.json"""
+import json, math, argparse, os
 
-def load_model(path="model.json"):
+MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model.json")
+
+def load_model(path=MODEL_PATH):
     return json.load(open(path))
 
 def score_one(h, M):
@@ -50,7 +52,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp", default="low9_hits_pe.json")
     ap.add_argument("--out", dest="out", default="low9_hits_scored.json")
-    ap.add_argument("--model", default="model.json")
+    ap.add_argument("--model", default=MODEL_PATH)
     a = ap.parse_args()
     data = json.load(open(a.inp))
     try:

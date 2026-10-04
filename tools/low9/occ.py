@@ -5,7 +5,7 @@ import sys, json, argparse, statistics
 from datetime import datetime, timezone
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import low9_scanner as S
+import scanner as S
 
 def to_weekly_ts(rows):
     wk = OrderedDict()

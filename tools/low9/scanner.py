@@ -164,7 +164,7 @@ def conf_tier(d, w):
     return None
 
 def hit_features(dcloses, wcloses):
-    """Model features consumed by low9_score.py — DO NOT REMOVE.
+    """Model features consumed by score.py — DO NOT REMOVE.
 
     vol      annualised stdev of daily returns
     depth    10-week price change (how deep the drop into the setup was)
