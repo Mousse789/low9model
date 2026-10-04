@@ -53,5 +53,23 @@ class DiffTest(unittest.TestCase):
         same = same_day_edge_diff(flat, base, flat, base, B=500)
         self.assertAlmostEqual(same["diff"], 0.0)
 
+class LevelTest(unittest.TestCase):
+    def test_wider_level_gives_wider_interval(self):
+        from bt.stats import summarize
+        import random
+        rng = random.Random(3)
+        base, sig = DateGroups(), DateGroups()
+        for d in range(300):
+            for _ in range(20):
+                base.add(d, rng.random() < 0.5, 0.0, 0.0)
+            for _ in range(2):
+                w = rng.random() < 0.55
+                sig.add(d, w, 0.0, 0.0); base.add(d, w, 0.0, 0.0)
+        a, b = summarize(sig, base, B=800, level=0.95), summarize(sig, base, B=800, level=0.99)
+        self.assertEqual(a["win_rate"], b["win_rate"])
+        self.assertLess(b["win_rate_ci"][0], a["win_rate_ci"][0])
+        self.assertGreater(b["win_rate_ci"][1], a["win_rate_ci"][1])
+        self.assertEqual(b["level"], 0.99)
+
 if __name__ == "__main__":
     unittest.main()

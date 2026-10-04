@@ -72,9 +72,10 @@ def same_day_edge_diff(sig_a, base_a, sig_b, base_b, B=2000, seed=11):
     return {"diff": point, "ci": (percentile(boots, .025), percentile(boots, .975)),
             "p_le_0": sum(1 for v in boots if v <= 0) / B}
 
-def summarize(signals, base, B=2000, seed=7):
+def summarize(signals, base, B=2000, seed=7, level=0.95):
     """signals, base: DateGroups for the signal trades and for every eligible stock-day.
-    Every signal is itself an eligible stock-day, so each signal date has a same-day base."""
+    Every signal is itself an eligible stock-day, so each signal date has a same-day base.
+    `level` sets the width of every interval (0.95 -> 2.5th..97.5th percentile)."""
     dates = sorted(signals.by_date)
     if not dates:
         return {"n": 0, "n_dates": 0}
@@ -103,10 +104,11 @@ def summarize(signals, base, B=2000, seed=7):
             boots[j].append(p[j])
     for b in boots:
         b.sort()
-    ci = [(percentile(b, .025), percentile(b, .975)) for b in boots]
+    tail = (1 - level) / 2
+    ci = [(percentile(b, tail), percentile(b, 1 - tail)) for b in boots]
     k_total = sum(K)
     return {
-        "n": k_total, "n_dates": n,
+        "n": k_total, "n_dates": n, "level": level,
         "win_rate": wr, "win_rate_ci": ci[0],
         "base_rate": base_rate, "base_n": bn,
         "edge": wr - base_rate, "edge_ci": (ci[0][0] - base_rate, ci[0][1] - base_rate),
