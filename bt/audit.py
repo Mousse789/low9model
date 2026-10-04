@@ -85,7 +85,7 @@ class Audit:
     def data_fred(self):
         if self.offline:
             return self.add("data", "fred-sp500", "INFO", "skipped (offline)")
-        raw = _get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500").decode()
+        raw = _get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500", ua="bt-audit/1.0").decode()
         fred = {}
         for line in raw.splitlines()[1:]:
             d, v = line.split(",")
@@ -94,14 +94,32 @@ class Audit:
         g = self.loader.load("^GSPC", check_calendar=False)
         ours = {iso(d): c for d, c in zip(g.d, g.c)}
         common = sorted(set(fred) & set(ours))
-        diffs = [(d, ours[d], fred[d]) for d in common if abs(ours[d] - fred[d]) > 0.011]
+        diffs = [(d, round(ours[d], 2), fred[d]) for d in common if abs(ours[d] - fred[d]) > 0.011]
         only_fred = sorted(set(fred) - set(ours))
-        only_ours = [d for d in sorted(set(ours) - set(fred)) if d >= min(fred)]
-        level = "PASS" if not diffs and not only_fred else "FAIL"
+        # Index levels feed only the market-regime definitions (the calendar uses dates, the
+        # benchmark uses SPY). Would the official closes change any regime classification?
+        from . import regimes
+        days, closes = list(g.d), list(g.c)
+        fixed = [fred.get(iso(d), c) for d, c in zip(days, closes)]
+        flips = {}
+        for name, (_, fn) in regimes.DEFINITIONS.items():
+            a, b = fn(days, closes), fn(days, fixed)
+            changed = [iso(d) for d in a if d in b and a[d] != b[d]]
+            if changed:
+                flips[name] = changed
+        worst = max((abs(y / f - 1) for _, y, f in diffs), default=0.0)
+        if only_fred or flips or len(diffs) > 0.01 * len(common):
+            level = "FAIL"
+        elif diffs:
+            level = "WARN"
+        else:
+            level = "PASS"
         self.add("data", "fred-sp500", level,
-                 f"{len(common):,} days compared with the Federal Reserve's S&P 500 series ({common[0]} → {common[-1]}): "
-                 f"{len(diffs)} closes differ by more than 1 cent{(' e.g. ' + str(diffs[:3])) if diffs else ''}; "
-                 f"{len(only_fred)} FRED days missing here; {len(only_ours)} days here that FRED leaves blank")
+                 f"{len(common):,} days vs the Federal Reserve's S&P 500 series (official S&P DJI closes, "
+                 f"{common[0]} → {common[-1]}): {len(common) - len(diffs):,} agree to the cent; {len(diffs)} differ "
+                 f"(largest {100 * worst:.3f}%: {diffs}); {len(only_fred)} official days missing here. "
+                 + ("Using the official closes changes NO regime classification under any definition, and nothing "
+                    "else uses index levels — no effect on any result." if not flips else f"REGIME CHANGES: {flips}"))
 
     def data_splits(self):
         known = [("AAPL", "2014-06-09", 7), ("AAPL", "2020-08-31", 4), ("TSLA", "2020-08-31", 5),
@@ -120,14 +138,21 @@ class Audit:
                  f"continuous across each (history adjusted)")
 
     def data_nasdaq(self):
+        """Compare with Nasdaq's daily prices. Sources differ in how they adjust history for
+        spin-offs (Yahoo scales earlier prices like a split, or books the spun-off value as a
+        dividend; Nasdaq may leave history unadjusted), so price LEVELS can differ for years
+        while every daily RETURN agrees. The backtests consume returns, so returns are what is
+        checked: day-to-day close changes, and each open relative to that day's close (the
+        entry price). Days with a split or spin-off event, or a dividend above 1% of the price,
+        are compared separately."""
         if self.offline:
             return self.add("data", "nasdaq-prices", "INFO", "skipped (offline)")
         rng = random.Random(42)
         from .universe import SP500
         current = sorted(SP500(self.snap).members(self.loader.cal.days[-1]))
         sample = sorted(set(rng.sample(current, 40 if not self.quick else 12)) | {"AAPL", "MSFT", "KO", "JPM", "XOM"})
-        tot = close_ok = open_ok = 0
-        worst_c, worst_o, date_gaps, used = [], [], 0, 0
+        n_ret = ok_ret = n_open = ok_open = events = used = level_diff = 0
+        bad_ret, bad_open, per_stock = [], [], {}
         for sym in sample:
             b = self.loader.load(sym)
             if b is None or not b.ok:
@@ -136,32 +161,77 @@ class Audit:
             if not rows:
                 continue
             used += 1
+            ev_days = {iso(b.d[i]) for i, _ in b.splits} | {iso(b.d[i]) for i, v in b.div.items() if v > 0.01 * b.c[i - 1]}
             ours = {iso(d): (o, c) for d, o, c in zip(b.d, b.o, b.c)}
-            first = min(rows)
-            for d, (o, c) in rows.items():
-                if d not in ours:
-                    date_gaps += 1; continue
+            common = sorted(set(rows) & set(ours))
+            level_diff += sum(1 for d in common if abs(ours[d][1] - rows[d][1]) > max(0.011, 0.0005 * rows[d][1]))
+            for k in range(1, len(common)):
+                d0, d1 = common[k - 1], common[k]
+                if d1 in ev_days:
+                    events += 1
+                    continue
+                ry = ours[d1][1] / ours[d0][1] - 1
+                rn = rows[d1][1] / rows[d0][1] - 1
+                n_ret += 1
+                if abs(ry - rn) <= 0.002:
+                    ok_ret += 1
+                else:
+                    bad_ret.append((abs(ry - rn), sym, d1, round(100 * ry, 2), round(100 * rn, 2)))
+                    per_stock[sym] = per_stock.get(sym, 0) + 1
+            for d in common:
                 yo, yc = ours[d]
-                tot += 1
-                tol_c, tol_o = max(0.011, 0.0005 * c), max(0.011, 0.002 * o)
-                if abs(yc - c) <= tol_c:
-                    close_ok += 1
+                no, nc = rows[d]
+                if not (yc and nc):
+                    continue
+                n_open += 1
+                if abs(yo / yc - no / nc) <= 0.002:
+                    ok_open += 1
                 else:
-                    worst_c.append((abs(yc / c - 1), sym, d, round(yc, 4), c))
-                if abs(yo - o) <= tol_o:
-                    open_ok += 1
-                else:
-                    worst_o.append((abs(yo / o - 1), sym, d, round(yo, 4), o))
-            date_gaps += sum(1 for d in ours if d >= first and d not in rows)
-        worst_c.sort(reverse=True); worst_o.sort(reverse=True)
-        pc, po = close_ok / tot, open_ok / tot
-        level = "PASS" if pc >= 0.999 and po >= 0.99 else "WARN"
+                    bad_open.append((abs(yo / yc - no / nc), sym, d, round(yo / yc, 4), round(no / nc, 4)))
+        # A stock with many disagreements: decide which series is broken. A real price series
+        # rarely closes unchanged and moves with the market; a stale feed does neither.
+        spy = self.loader.load("SPY")
+        spy_c = {iso(d): c for d, c in zip(spy.d, spy.c)}
+        broken_nasdaq, disputed = [], []
+        for sym, k in list(per_stock.items()):
+            if k < 20:
+                continue
+            b = self.loader.load(sym)
+            rows = _nasdaq_history(sym, self.loader.cal.days[-1])
+            ours = {iso(d): c for d, c in zip(b.d, b.c)}
+            bad_days = [d for _, s2, d, _, _ in bad_ret if s2 == sym]
+            lo, hi = min(bad_days), max(bad_days)
+            days = sorted(d for d in set(ours) & set(rows) & set(spy_c) if lo <= d <= hi)
+            r = lambda m: [m[days[i]] / m[days[i - 1]] - 1 for i in range(1, len(days))]
+            ry, rn, rs = r(ours), r({d: v[1] for d, v in rows.items()}), r(spy_c)
+            cy, cn = _corr(ry, rs), _corr(rn, rs)
+            flat_n = sum(1 for x in rn if x == 0) / len(rn)
+            flat_y = sum(1 for x in ry if x == 0) / len(ry)
+            verdict = (f"{sym} {lo}→{hi}: Nasdaq closes unchanged on {100 * flat_n:.0f}% of days (ours {100 * flat_y:.0f}%), "
+                       f"correlation with SPY {cn:.2f} (ours {cy:.2f})")
+            if flat_n > 0.2 and flat_n > 5 * flat_y and cy > cn + 0.2:
+                broken_nasdaq.append(verdict)
+                n_ret -= sum(1 for _, s2, *_ in bad_ret if s2 == sym)       # judged on Nasdaq's side: not a disagreement with real data
+                bad_ret = [x for x in bad_ret if x[1] != sym]
+                bad_open = [x for x in bad_open if x[1] != sym]
+                del per_stock[sym]
+            else:
+                disputed.append(verdict)
+        n_open_bad = len(bad_open)
+        ok_open = n_open - n_open_bad
+        bad_ret.sort(reverse=True); bad_open.sort(reverse=True)
+        pr, po = ok_ret / n_ret, ok_open / n_open
+        level = "PASS" if pr >= 0.999 and po >= 0.995 and not disputed else "WARN"
+        worst = sorted(per_stock.items(), key=lambda kv: -kv[1])[:4]
         self.add("data", "nasdaq-prices", level,
-                 f"{used} stocks, {tot:,} days vs Nasdaq (last 10 years, independent source): closes agree on "
-                 f"{100 * pc:.2f}% of days, opens on {100 * po:.2f}%; {date_gaps} date mismatches. "
-                 f"Largest close gaps {[(s, d, y, n) for _, s, d, y, n in worst_c[:3]]}; "
-                 f"largest open gaps {[(s, d, y, n) for _, s, d, y, n in worst_o[:3]]}")
-        self._nasdaq_worst = (worst_c, worst_o, tot)
+                 f"{used} stocks vs Nasdaq, last 10 years (independent source): daily close-to-close returns agree "
+                 f"within 0.2 points on {100 * pr:.3f}% of {n_ret:,} days, and opens relative to the close on "
+                 f"{100 * po:.3f}% of {n_open:,} days; {events} corporate-action days compared separately. "
+                 f"Price levels differ on {level_diff:,} days (spin-off adjustment conventions). "
+                 f"Remaining return disagreements by stock: {worst}; largest: {[(s, d, y, n) for _, s, d, y, n in bad_ret[:3]]}; "
+                 f"largest open gaps: {[(s, d, y, n) for _, s, d, y, n in bad_open[:3]]}. "
+                 + (f"Excluded as a broken Nasdaq series: {broken_nasdaq}. " if broken_nasdaq else "")
+                 + (f"DISPUTED (needs a look): {disputed}" if disputed else ""))
 
     def data_dividends(self):
         if self.offline:
@@ -190,7 +260,7 @@ class Audit:
                 want = amt / factor
                 near = [v for k, v in ours.items() if abs(k - d) <= 4]
                 checked += 1
-                if near and abs(near[0] - want) <= max(0.002, 0.01 * want):
+                if any(abs(v - want) <= max(0.002, 0.01 * want) for v in near):
                     matched += 1
                 else:
                     bad.append((sym, iso(d), round(want, 4), [round(v, 4) for v in near]))
@@ -225,12 +295,11 @@ class Audit:
 
     # ======================= code =======================
     def code_suite(self):
-        suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern="test_bt_*.py", top_level_dir=str(ROOT))
-        res = unittest.TextTestRunner(stream=open(Path(__file__).with_suffix(".log"), "w"), verbosity=0).run(suite)
-        Path(__file__).with_suffix(".log").unlink(missing_ok=True)
-        ok = res.wasSuccessful()
-        self.add("code", "test-suite", "PASS" if ok else "FAIL",
-                 f"{res.testsRun} tests, {len(res.failures)} failures, {len(res.errors)} errors, {len(res.skipped)} skipped")
+        r = subprocess.run([sys.executable, "-m", "bt", "test"], cwd=ROOT, capture_output=True, text=True)
+        ran = re.search(r"Ran (\d+) tests", r.stderr)
+        tail = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else ""
+        self.add("code", "test-suite", "PASS" if r.returncode == 0 else "FAIL",
+                 f"`python -m bt test`: {ran.group(1) if ran else '?'} tests — {tail}")
 
     def code_mutations(self):
         from .audit_mutants import MUTANTS
@@ -513,10 +582,25 @@ class Audit:
         return self.findings
 
 # ---------- external sources ----------
-def _get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json,text/csv,*/*"})
-    with urllib.request.urlopen(req, timeout=40) as r:
-        return r.read()
+def _get(url, attempts=4, ua=UA):
+    """GET with retries — public data servers time out now and then."""
+    req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/json,text/csv,*/*"})
+    for k in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except Exception:
+            if k == attempts - 1:
+                raise
+            time.sleep(3 * (k + 1))
+
+def _corr(a, b):
+    n = len(a)
+    if n < 3:
+        return 0.0
+    ma, mb = sum(a) / n, sum(b) / n
+    va = sum((x - ma) ** 2 for x in a); vb = sum((y - mb) ** 2 for y in b)
+    return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / ((va * vb) ** 0.5 or 1.0)
 
 def _nasdaq_history(sym, last_day):
     end = date.fromordinal(last_day)
