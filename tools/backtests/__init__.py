@@ -176,6 +176,7 @@ def render(data):
          if data["prereg"] else "not run", ("pos" if data["prereg"] and data["prereg"]["verdict"] == "SUPPORTED" else "neg")
          if data["prereg"] else "mut"),
     ])
+    bk_json = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")   # safe inside <script>
     body = f"""<div class="bk">
 {tiles}
 {ui.section_label('Do TD 9 signals beat random entry?')}
@@ -191,7 +192,7 @@ from chance. Low-9s are measured as buys, high-9s as shorts (a win is a falling 
 {_data_block(st)}
 <div id="bk-tip" role="tooltip"></div>
 </div>
-<script>window.BK = {json.dumps(payload, separators=(",", ":")).replace("</", "<\/")};</script>"""
+<script>window.BK = {bk_json};</script>"""
     meta = [f'<span class="pill">{ui.dot("pos")}<span>Results from {ui.time_tag(st["created"], ago=True)}</span></span>',
             f'<span class="pill">snapshot {html.escape(st["snapshot"])} · {html.escape(st["snapshot_fingerprint"][:8])}</span>']
     return dict(subtitle="TD 9 signals tested from 1990 to today with the <code>bt</code> framework — point-in-time "
