@@ -7,7 +7,8 @@ runs every time.
 ```bash
 python -m bt fetch                         # download/resume today's price snapshot (~6k symbols, 1989→now)
 python -m bt check                         # validate every series; write check.json
-python -m bt test                          # verification suite (69 tests, ~8 s)
+python -m bt test                          # verification suite (67 tests, ~6 s)
+python -m bt audit --mutations            # full accuracy audit -> bt/audits/<date>.md (~12 min)
 python -m bt study low9 --universe both    # signal study: low-9 vs random entry, 1990→now
 python -m bt sim low9 --signal daily --slots 10 --hold 10   # portfolio through the ledger
 ```
@@ -44,6 +45,18 @@ produced it.
   missing flip, ledger cost/dividend slips, gap-stop fill price, late exits, mid-week weekly
   commits, ignored membership, unchecked instrument type, skipped reused-ticker check,
   tolerated bad ticks, liquidity ranking used in its own month, short trades skipping dividends, short signals compared with random longs, RSI smoothing and warm-up errors, ensemble window/anchor/repeat-firing errors); every one makes it fail.
+
+## Accuracy audit
+
+`python -m bt audit` re-checks everything end to end and writes a dated report to
+`bt/audits/`: raw-file hashes; the trading calendar against known closures; documented
+S&P 500 closes; the Federal Reserve's official S&P 500 series; known splits; daily
+returns, opens and dividends against Nasdaq as an independent source (with automatic
+adjudication when the two disagree); S&P membership spot checks; the test suite and the
+planted bugs; an independent re-implementation of the full S&P 500 study and of the
+liquidity ranking; benchmark returns; determinism; look-ahead on real data; the live
+scanner against the backtest; the simulator against the study on real stocks; interval
+calibration; the website against the result files; and result provenance.
 
 ## What it cannot fix
 
