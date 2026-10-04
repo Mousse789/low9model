@@ -7,7 +7,7 @@ runs every time.
 ```bash
 python -m bt fetch                         # download/resume today's price snapshot (~6k symbols, 1989→now)
 python -m bt check                         # validate every series; write check.json
-python -m bt test                          # verification suite (52 tests, ~3 s)
+python -m bt test                          # verification suite (69 tests, ~8 s)
 python -m bt study low9 --universe both    # signal study: low-9 vs random entry, 1990→now
 python -m bt sim low9 --signal daily --slots 10 --hold 10   # portfolio through the ledger
 ```
@@ -39,11 +39,11 @@ produced it.
   the portfolio simulator with unlimited slots must reproduce the study's trade returns.
 - **The checks bite** — tampering with the ledger by one cent fails reconciliation; a
   strategy that peeks one bar ahead is caught by the canary.
-- **Mutation check** — the suite was run against 18 deliberately planted bugs (same-bar
+- **Mutation check** — the suite was run against 23 deliberately planted bugs (same-bar
   entry, dividend on the wrong bar, dropped costs, off-by-one holds, wrong TD comparison,
   missing flip, ledger cost/dividend slips, gap-stop fill price, late exits, mid-week weekly
   commits, ignored membership, unchecked instrument type, skipped reused-ticker check,
-  tolerated bad ticks, liquidity ranking used in its own month, short trades skipping dividends, short signals compared with random longs); every one makes it fail.
+  tolerated bad ticks, liquidity ranking used in its own month, short trades skipping dividends, short signals compared with random longs, RSI smoothing and warm-up errors, ensemble window/anchor/repeat-firing errors); every one makes it fail.
 
 ## What it cannot fix
 
@@ -56,6 +56,24 @@ produced it.
 - **1990–1995 S&P membership** isn't public; those years use the January 1996 list and
   are reported separately as backfilled.
 - **The future.** A verified backtest is an honest description of the past.
+
+## Indicators and ensembles
+
+`bt/signals.py` holds streaming indicators: TD Setup (daily/weekly, with the price-flip
+rule), Wilder RSI (seeded with simple averages, then 1/n smoothing — verified against hand
+values, an independent array version and pandas), and SMA.
+
+`bt/ensemble.py` combines yes/no **components** into one strategy: `rule` ("all", "any"
+or k-of-n), `within` (components may confirm each other within a few bars), `anchor`
+(one component must be true on the signal bar), firing once when the combination turns
+true. Components: `td_setup`, `td_setup_at_least`, `weekly_td_at_least`, `rsi_below`,
+`rsi_above`, `close_above_sma`, `close_below_sma`. Define an ensemble as JSON in
+`bt/strategies/specs/` and run `python -m bt study <spec-name>`; add an indicator by
+writing one `Component` subclass and registering it in `COMPONENTS`.
+
+Combining correlated indicators (TD setups and RSI both measure recent declines) can
+look better in-sample by chance alone, so new combinations should be pre-registered
+(`bt/preregistered/`) and confirmed on data they weren't chosen on.
 
 ## Adding a strategy
 

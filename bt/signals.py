@@ -94,3 +94,48 @@ class SMA:
         if len(self.buf) > self.n:
             self.total -= self.buf.popleft()
         return self.total / self.n if len(self.buf) == self.n else None
+
+class RSI:
+    """J. Welles Wilder's Relative Strength Index (New Concepts in Technical Trading
+    Systems, 1978), streaming.
+
+    change   close[t] - close[t-1]; gain = max(change, 0), loss = max(-change, 0)
+             (an unchanged close is a zero gain AND a zero loss, and still counts)
+    seed     after the first n changes: avg_gain = mean(gains), avg_loss = mean(losses)
+    smooth   thereafter: avg = (avg * (n - 1) + current) / n     (Wilder's smoothing,
+             an exponential average with alpha = 1/n — NOT a simple moving average)
+    value    100 - 100 / (1 + avg_gain / avg_loss); 100 when avg_loss is 0 and avg_gain > 0;
+             50 when both are 0 (a perfectly flat series has no direction)
+    `value` is None until n changes (n + 1 closes) have been seen.
+    """
+    __slots__ = ("n", "prev", "k", "sum_g", "sum_l", "avg_g", "avg_l", "value")
+
+    def __init__(self, n=14):
+        if n < 1:
+            raise ValueError("RSI period must be >= 1")
+        self.n = n
+        self.prev = None
+        self.k = 0                     # changes seen
+        self.sum_g = self.sum_l = 0.0
+        self.avg_g = self.avg_l = None
+        self.value = None
+
+    def update(self, close):
+        if self.prev is not None:
+            ch = close - self.prev
+            g, l = (ch, 0.0) if ch > 0 else (0.0, -ch)
+            self.k += 1
+            if self.k <= self.n:
+                self.sum_g += g; self.sum_l += l
+                if self.k == self.n:
+                    self.avg_g, self.avg_l = self.sum_g / self.n, self.sum_l / self.n
+            else:
+                self.avg_g = (self.avg_g * (self.n - 1) + g) / self.n
+                self.avg_l = (self.avg_l * (self.n - 1) + l) / self.n
+            if self.avg_g is not None:
+                if self.avg_l == 0:
+                    self.value = 100.0 if self.avg_g > 0 else 50.0
+                else:
+                    self.value = 100.0 - 100.0 / (1.0 + self.avg_g / self.avg_l)
+        self.prev = close
+        return self.value

@@ -25,14 +25,16 @@ def plain_td_buy_counts(c, sell=False):
             out[i] = out[i - 1] + 1 if i and out[i - 1] else (1 if flip[i] else 0)
     return out
 
-def plain_outcomes(b, cal_index, stale_day, mask, start, end, short=False):
-    """{h: {day: [n, wins, sum_net]}} for daily low-9 (or high-9 short) signals, by brute force."""
-    counts = plain_td_buy_counts(b.c, sell=short)
+def plain_outcomes(b, cal_index, stale_day, mask, start, end, short=False, fires=None):
+    """{h: {day: [n, wins, sum_net]}} by brute force, for daily low-9 (or high-9 short) signals,
+    or for any precomputed list of firing bars."""
+    if fires is None:
+        fires = [c == 9 for c in plain_td_buy_counts(b.c, sell=short)]
     n = len(b)
     ended = b.d[-1] < stale_day
     res = {h: {} for h in H}
     for i in range(n):
-        if counts[i] != 9 or not mask[i] or not (start <= b.d[i] <= end):
+        if not fires[i] or not mask[i] or not (start <= b.d[i] <= end):
             continue
         if i + 1 >= n or cal_index[b.d[i + 1]] - cal_index[b.d[i]] > MAX_ENTRY_GAP:
             continue
@@ -52,7 +54,7 @@ def plain_outcomes(b, cal_index, stale_day, mask, start, end, short=False):
     return res
 
 class DualTest(unittest.TestCase):
-    def compare(self, study, loader, syms, mask_fn, name="daily_low9"):
+    def compare(self, study, loader, syms, mask_fn, name="daily_low9", fires_fn=None):
         cal = loader.cal
         idx = {d: i for i, d in enumerate(cal.days)}
         expected = {h: {} for h in H}
@@ -61,7 +63,8 @@ class DualTest(unittest.TestCase):
             if b is None or not b.ok:
                 continue
             for h, by_day in plain_outcomes(b, idx, study.stale_day, mask_fn(sym, b.d),
-                                            study.start, study.end, short=name.endswith("high9")).items():
+                                            study.start, study.end, short=name.endswith("high9"),
+                                            fires=fires_fn(b) if fires_fn else None).items():
                 for d, (n, w, s) in by_day.items():
                     e = expected[h].setdefault(d, [0, 0, 0.0])
                     e[0] += n; e[1] += w; e[2] += s

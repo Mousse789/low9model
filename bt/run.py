@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .bars import Loader
 from .snapshot import Snapshot, BENCHMARKS
-from .strategies import REGISTRY
+from .strategies import resolve
 from .study import Study
 from .universe import SP500, LiquidTopN
 
@@ -75,7 +75,7 @@ def print_summary(res):
                   f"{pct(r['mean_excess'], 2)}%")
 
 def study_cli(a):
-    strategies = REGISTRY[a.strategy]
+    strategies = resolve(a.strategy)
     snap = Snapshot(a.id)
     loader = Loader(snap)
     kinds = ["sp500", "liquid"] if a.universe == "both" else [a.universe]
