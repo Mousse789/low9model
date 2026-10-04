@@ -1,64 +1,151 @@
-# low9model — Low-9 / High-9 TD Sequential scanner
+# Market Desk — personal financial tooling
 
-A daily stock scanner for **TD Sequential setups** (九转序列) across US equities, on
-both daily and weekly timeframes, with P/E enrichment, price sparklines, a ~2-year
-backtest of each signal's hit-rate, and a self-contained interactive HTML dashboard.
+A small static site that brings several market tools together. It has an **Overview**
+page with one summary card per tool, plus one page per tool, all sharing a sidebar, a
+light/dark theme and one set of components. The first tool is **Low-9 / High-9**, a
+TD Sequential scanner (九转序列).
 
-- **Low 9** (TD Buy Setup): 9 consecutive bars each closing *below* the close 4 bars
-  earlier → downtrend exhaustion, a possible bottom / bounce.
-- **High 9** (TD Sell Setup): 9 consecutive bars each closing *above* the close 4 bars
-  earlier → uptrend exhaustion, a possible top / drop.
+Standard library only: no web framework and no build tooling. Each page is a single
+self-contained HTML file, so the `site/` folder works opened from disk, emailed, or
+hosted on GitHub Pages.
 
-Data comes from the public Yahoo Finance chart & quote endpoints. Standard library
-only — no third-party Python packages required.
+> Research only — **not financial advice**.
 
-> Technical screen for research only — **not financial advice**. Signals fail often.
-
-## Pipeline
-
-The project is a 4-stage pipeline. Each stage reads/writes JSON, so you can run them
-independently or chain them:
+## Usage
 
 ```bash
-# 1. Scan the universe -> low9_hits.json
-python3 low9_scanner.py --sleep 0.12 --json low9_hits.json
-
-# 2. Enrich with trailing/forward P/E + market cap -> low9_hits_pe.json
-python3 low9_fetch_pe.py --in low9_hits.json --out low9_hits_pe.json
-
-# 3. Attach 6-month price sparklines -> low9_hits_full.json
-python3 low9_fetch_series.py --in low9_hits_pe.json --out low9_hits_full.json
-
-# 4. Build the interactive dashboard -> index.html
-python3 low9_app_builder.py low9_hits_full.json index.html
+python desk.py list                     # tools and whether each has data yet
+python desk.py run low9                 # refresh Low-9 data, then rebuild the site
+python desk.py run low9 --limit 100     # extra args go to the tool (here: scanner.py)
+python desk.py run all                  # refresh every tool, then rebuild
+python desk.py build                    # rebuild site/ from existing data/ only
 ```
 
-Open `index.html` in any browser. There is also `low9_dashboard_builder.py`, a simpler
-static dashboard variant that takes the same JSON.
+Then open `site/index.html`.
 
-## Files
-
-| File | Purpose |
-|------|---------|
-| `low9_scanner.py` | Scans the liquid US + S&P 500 universe; computes daily/weekly setup counts and backtests every completed 9. |
-| `low9_fetch_pe.py` | Adds trailing/forward P/E and market cap via Yahoo's crumb-authenticated quote endpoint. |
-| `low9_fetch_series.py` | Adds a downsampled 6-month close series (`spark`) and window % change (`chg`) per hit. |
-| `low9_app_builder.py` | Builds the vivid single-file interactive HTML app (filters, sorting, sparklines, charts). |
-| `low9_dashboard_builder.py` | Simpler static single-file HTML dashboard. |
-
-## Scanner options
+## Layout
 
 ```
---universe {liquid,sp500}   default: liquid (top-N liquid US + S&P 500)
---topn N                    default: 1000 (size of the liquid universe)
---limit N                   scan only the first N tickers (for testing)
---sleep S                   per-ticker delay in seconds (default 0.25)
---report                    print a text report to stdout
+desk.py                 CLI: run tools, build the site
+kit/                    the shared site framework
+  config.py             site name, timezone, paths
+  registry.py           which tools appear, in sidebar order
+  shell.py              page shell: sidebar nav, header, footer, theme
+  ui.py                 components: tiles, panels, folds, badges, icons, timestamps
+  build.py              renders Overview + one page per tool
+  assets/base.css       design tokens (light + dark) and shared component styles
+  assets/base.js        theme toggle, mobile menu, timestamps in the site timezone
+tools/
+  low9/                 one folder per tool (see below)
+bt/                     backtest framework (see bt/README.md)
+tests/                  bt verification suite: python -m bt test
+data/                   each tool's latest output, data/<slug>.json   (git-ignored)
+site/                   the built HTML                                (git-ignored)
 ```
 
-## Requirements
+### Design rules
 
-Python 3.8+. No external dependencies.
+The shell is monochrome. Colour is used only for data, through five **tones**, so every
+tool reads the same way:
+
+| tone   | meaning                   | used for                                  |
+|--------|---------------------------|-------------------------------------------|
+| `pos`  | bullish / up / good       | low-9 side, win rates ≥ 55%               |
+| `neg`  | bearish / down / bad      | high-9 side, win rates < 45%              |
+| `acc`  | look here first           | daily + weekly confluence                 |
+| `warn` | caution                   | missing earnings, middling scores         |
+| `mut`  | de-emphasised             | stale or low-confidence items             |
+
+Every helper in `kit/ui.py` takes a tone (`ui.tiles([("Label", 12, "pos")])`), and all
+colours are CSS variables in `kit/assets/base.css`, defined once for each theme.
+
+## Adding a tool
+
+1. Create `tools/<slug>/__init__.py` with this interface:
+
+   ```python
+   META = dict(slug="watchlist", name="Watchlist", group="Portfolio",
+               icon="list", blurb="One line for the Overview card.")
+
+   def refresh(out_path, argv):   # optional: fetch data, write JSON to out_path
+       ...
+
+   def summary(data):             # Overview card + sidebar badge
+       return dict(kpis=[("Holdings", 12, ""), ("Up today", 8, "pos")],
+                   asof=data["asof"], note="", foot="", badge=None)
+
+   def render(data):              # the tool's page
+       return dict(subtitle="...", meta=[], body="<html>", css="", js="")
+   ```
+
+2. Add it to `TOOLS` in `kit/registry.py`.
+3. Run `python desk.py run <slug>`.
+
+The sidebar groups tools by `META["group"]`, so new groups such as Portfolio, Research
+or Macro appear as soon as a tool uses them. Icons: `grid pulse chart wallet calendar
+globe list scale` (add more to `ICONS` in `kit/ui.py`). Build page bodies from
+`kit/ui.py` components; put tool-only styles in a CSS file scoped under a root class
+(as `tools/low9/page.css` does with `.l9`).
+
+---
+
+## Tool: Low-9 / High-9
+
+Scans the liquid US universe and the S&P 500 for **TD Sequential setups**, on daily and
+weekly bars.
+
+- **Low 9** (TD Buy Setup): 9 consecutive closes each *below* the close 4 bars earlier.
+  The downtrend may be exhausted; a bounce is possible.
+- **High 9** (TD Sell Setup): 9 consecutive closes each *above* the close 4 bars earlier.
+  The uptrend may be exhausted; a drop is possible.
+- **★ Double 9**: the same side is signalling on both daily and weekly. One timeframe has
+  completed its 9 and the other is at 7 or better.
+
+Every completed 9 over about 2 years is backtested, and so is every confluence episode.
+Weekly low-9s also get a 0–100 confidence score from a logistic model (`model.json`).
+Prices come from Yahoo Finance's public chart and quote endpoints.
+
+`python desk.py run low9` runs this pipeline:
+
+| step | script | output |
+|------|--------|--------|
+| scan     | `tools/low9/scanner.py`  | setup counts, features, backtest |
+| P/E      | `tools/low9/fetch_pe.py` | trailing/forward P/E + market cap (best-effort) |
+| score    | `tools/low9/score.py`    | confidence score on weekly low-9s → `data/low9.json` |
+
+Scanner options (pass after `run low9`): `--universe {liquid,sp500}`, `--topn N`,
+`--limit N`, `--sleep S`.
+
+### Trustworthy win rates: `bt`
+
+The scanner's own backtest above is a quick 2-year estimate on today's stocks, so it is
+optimistic. For numbers you can rely on, use the `bt` framework: 1990→now, point-in-time
+universes, compared against random entry, and verified by its own test suite.
+
+```bash
+python -m bt fetch && python -m bt check && python -m bt test
+python -m bt study low9 --universe both
+python -m bt sim low9 --signal daily --slots 10 --hold 10
+```
+
+### Retraining the confidence model
+
+Run from `tools/low9/`. This needs `numpy` and `scikit-learn`, used only here:
+
+```bash
+cd tools/low9
+python occ.py            # every historical 9 with its features -> occ.json
+python pe_list.py        # market caps for those tickers        -> pe.json
+python score_model.py    # fit + time-split validation          -> model.json
+```
+
+### Other files
+
+- `fetch_series.py` adds 6-month sparkline series (`spark`, `chg`). The new page doesn't
+  use it.
+- `app_builder_legacy.py` is the earlier standalone interactive dashboard (search,
+  sort, sparklines). It still works on its own (`python app_builder_legacy.py in.json
+  out.html`) but isn't part of the site.
 
 ## License
 
