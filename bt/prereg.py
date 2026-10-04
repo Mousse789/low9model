@@ -105,3 +105,100 @@ def double9_bear(snap_id="latest"):
     return out
 
 REGISTERED = {"double9-bear": double9_bear}
+
+
+def rsi_ensembles(snap_id="latest"):
+    """Registration: bt/preregistered/2026-10-04-rsi-ensembles.md"""
+    from .strategies import resolve
+    from .strategies.low9 import DailyLow9, DoubleLow9
+    reg = HERE / "2026-10-04-rsi-ensembles.md"
+    cands = resolve("prereg_2026-10-04_rsi")
+    label = dict(zip([c.name for c in cands], ["R1", "R2", "R3", "E1", "E2", "E3", "E4"]))
+    baseline_of = {"low9_rsi2": "daily_low9", "low9_uptrend": "daily_low9", "low9_rsi2_uptrend": "daily_low9",
+                   "double9_rsi14": "double_low9"}
+    strategies = cands + [DailyLow9(), DoubleLow9()]
+    snap = Snapshot(snap_id)
+    loader = Loader(snap)
+    print("  ranking all symbols by dollar volume (point-in-time, monthly) ...", flush=True)
+    ranks, pool = LiquidTopN.rank(_stream(snap, loader))
+    universes = {"sp500": SP500(snap), "top1000": LiquidTopN.from_ranks(ranks, pool, n=1000, skip=0)}
+    periods = {"dev": (dict(start="1990-01-01", holdout_from="2013-01-01"), 0.95),
+               "holdout": (dict(start="2013-01-01", end="2026-10-02"), 0.99)}
+    H = (5, 10, 20, 60)
+    runs = {}
+    for uk, uni in universes.items():
+        for pk, (kw, level) in periods.items():
+            t0 = time.time()
+            print(f"  {uk} / {pk} ...", flush=True)
+            st = Study(snap, uni, strategies, horizons=H, cost_bps=5, loader=loader, **kw).run(progress=False)
+            runs[f"{uk}/{pk}"] = st.results(level=level)
+            print(f"    done in {time.time() - t0:.0f}s", flush=True)
+
+    def stat(run, name, h=10):
+        return runs[run]["strategies"][name]["horizons"][h]["all"]
+
+    verdicts = {}
+    for c in cands:
+        dev, ho = stat("sp500/dev", c.name), stat("sp500/holdout", c.name)
+        adv = bool(dev.get("n")) and dev["edge_same_day_ci"][0] > 0
+        conf = adv and bool(ho.get("n")) and ho["edge_same_day_ci"][0] > 0
+        v = "CONFIRMED" if conf else "ADVANCED BUT NOT CONFIRMED" if adv else "NOT ADVANCED"
+        base = baseline_of.get(c.name)
+        if conf and base and ho["edge_same_day"] > stat("sp500/holdout", base)["edge_same_day"]:
+            v = "CONFIRMED AND IMPROVES THE LOW-9"
+        verdicts[c.name] = v
+
+    out = {"registration": reg.name, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "snapshot": snap.id, "snapshot_fingerprint": snap.fingerprint(), "code": code_version(),
+           "verdicts": verdicts, "runs": runs}
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    path = RESULTS / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-prereg-rsi-ensembles.json"
+    path.write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+    def sd(run, name, h=10):
+        s = stat(run, name, h)
+        return f"{pct(s.get('edge_same_day'))} {ci(s.get('edge_same_day_ci'))}" if s.get("n") else "no signals"
+
+    def wr(run, name, h=10):
+        s = stat(run, name, h)
+        return f"{pct(s['win_rate'])}% vs {pct(s['base_rate'])}%" if s.get("n") else "-"
+
+    lines = [f"# Result: {reg.stem}", "",
+             f"Run {out['created']} on snapshot {snap.id} (fingerprint {snap.fingerprint()}), code "
+             f"{out['code']['git_commit']} (bt source {out['code']['bt_source_sha256']}). Registration: "
+             f"[{reg.name}]({reg.name}). Full numbers: `data/bt/results/{path.name}`.", "",
+             "## Verdicts (S&P 500, 10-day same-day edge, percentage points)", "",
+             "| | Candidate | Development 1990-2012 (95%) | Holdout 2013-2026 (99%) | Holdout win rate vs random | n (dev / holdout) | Verdict |",
+             "|---|---|---|---|---|---|---|"]
+    for c in cands:
+        nd, nh = stat("sp500/dev", c.name).get("n", 0), stat("sp500/holdout", c.name).get("n", 0)
+        lines.append(f"| {label[c.name]} | `{c.name}` | {sd('sp500/dev', c.name)} | {sd('sp500/holdout', c.name)} | "
+                     f"{wr('sp500/holdout', c.name)} | {nd:,} / {nh:,} | **{verdicts[c.name]}** |")
+    for b in ("daily_low9", "double_low9"):
+        nd, nh = stat("sp500/dev", b).get("n", 0), stat("sp500/holdout", b).get("n", 0)
+        lines.append(f"| base | `{b}` | {sd('sp500/dev', b)} | {sd('sp500/holdout', b)} | {wr('sp500/holdout', b)} | "
+                     f"{nd:,} / {nh:,} | baseline |")
+    lines += ["", "## How much of each baseline an ensemble keeps (S&P 500, signals)", "",
+              "| Ensemble | Baseline | Development | Holdout |", "|---|---|---|---|"]
+    for name, base in baseline_of.items():
+        cells = []
+        for p in ("dev", "holdout"):
+            a, b = stat(f"sp500/{p}", name).get("n", 0), stat(f"sp500/{p}", base).get("n", 0)
+            cells.append(f"{a:,} of {b:,} ({100 * a / b:.0f}%)" if b else "-")
+        lines.append(f"| `{name}` | `{base}` | {cells[0]} | {cells[1]} |")
+    for run_label, run in (("S&P 500 - development", "sp500/dev"), ("S&P 500 - holdout", "sp500/holdout"),
+                           ("Top 1,000 liquid - development", "top1000/dev"), ("Top 1,000 liquid - holdout", "top1000/holdout")):
+        lines += ["", f"## {run_label}: same-day edge by horizon", "",
+                  "| Strategy | 5d | 10d | 20d | 60d |", "|---|---|---|---|---|"]
+        for s in strategies:
+            lines.append(f"| `{s.name}` | " + " | ".join(sd(run, s.name, h) for h in H) + " |")
+    addendum = HERE / f"{reg.stem}.RESULT.md"
+    addendum.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n  VERDICTS")
+    for c in cands:
+        print(f"    {label[c.name]} {c.name:22s} dev {sd('sp500/dev', c.name):22s} "
+              f"holdout {sd('sp500/holdout', c.name):22s} {verdicts[c.name]}")
+    print(f"\n  wrote {path}\n  wrote {addendum}")
+    return out
+
+REGISTERED["rsi-ensembles"] = rsi_ensembles

@@ -201,7 +201,7 @@ class Study:
                 a[0] += self.covered.get(d, 0); a[1] += total
         return {y: round(a[0] / a[1], 3) for y, a in sorted(out.items())}
 
-    def results(self, B=2000):
+    def results(self, B=2000, level=0.95):
         u = self.universe
         res = {"universe": u.name, "universe_note": u.describe(),
                "period": [iso(self.start), iso(self.end)],
@@ -225,17 +225,17 @@ class Study:
                     bear_s, bear_b = cut(lambda d, m=is_bear: m.get(d) is True)
                     bull_s, bull_b = cut(lambda d, m=is_bear: m.get(d) is False)
                     reg[rname] = {"definition": regime_defs.DEFINITIONS[rname][0],
-                                  "bear": summarize(bear_s, bear_b, B=B),
-                                  "bull": summarize(bull_s, bull_b, B=B),
+                                  "bear": summarize(bear_s, bear_b, B=B, level=level),
+                                  "bull": summarize(bull_s, bull_b, B=B, level=level),
                                   "bear_minus_bull_same_day": same_day_edge_diff(bear_s, bear_b, bull_s, bull_b, B=B)}
                 years = {}
                 for y in sorted({date.fromordinal(d).year for d in g.by_date}):
                     ys, yb = cut(lambda d, y=y: date.fromordinal(d).year == y)
-                    years[y] = summarize(ys, yb, B=200)
+                    years[y] = summarize(ys, yb, B=200, level=level)
                 r["horizons"][h] = {
-                    "all": summarize(g, base, B=B),
-                    "point_in_time": summarize(pit_s, pit_b, B=B) if bf_s.by_date else None,
-                    "backfilled": summarize(bf_s, bf_b, B=B) if bf_s.by_date else None,
+                    "all": summarize(g, base, B=B, level=level),
+                    "point_in_time": summarize(pit_s, pit_b, B=B, level=level) if bf_s.by_date else None,
+                    "backfilled": summarize(bf_s, bf_b, B=B, level=level) if bf_s.by_date else None,
                     "regimes": reg,
                     "by_year": years,
                 }
