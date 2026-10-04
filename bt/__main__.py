@@ -5,6 +5,7 @@
     python -m bt study low9|high9|td9 [--universe sp500|liquid|both] run a signal study
     python -m bt sim low9 [--signal daily] [--slots 10] [--hold 10]  simulate a portfolio through the ledger
     python -m bt prereg double9-bear                                run a pre-registered evaluation
+    python -m bt audit [--mutations] [--offline]                    full accuracy audit -> bt/audits/
     python -m bt test                                               run the verification suite
 """
 import argparse, sys
@@ -39,6 +40,10 @@ def cmd_sim(a):
 def cmd_prereg(a):
     from .prereg import REGISTERED
     REGISTERED[a.name](a.id)
+
+def cmd_audit(a):
+    from .audit import audit_cli
+    audit_cli(a)
 
 def cmd_test(a):
     import unittest
@@ -89,6 +94,12 @@ def main():
     r.add_argument("name", choices=["double9-bear", "rsi-ensembles"])
     r.add_argument("--id", default="latest")
     r.set_defaults(fn=cmd_prereg)
+    u = sub.add_parser("audit", help="full accuracy audit; writes bt/audits/<date>.md")
+    u.add_argument("--id", default="latest")
+    u.add_argument("--offline", action="store_true", help="skip the FRED / Nasdaq cross-checks")
+    u.add_argument("--mutations", action="store_true", help="also re-run the planted-bug check (slow)")
+    u.add_argument("--quick", action="store_true", help="smaller samples")
+    u.set_defaults(fn=cmd_audit)
     t = sub.add_parser("test", help="run the verification suite")
     t.add_argument("-v", "--verbose", action="store_true")
     t.set_defaults(fn=cmd_test)
