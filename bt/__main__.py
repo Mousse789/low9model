@@ -2,7 +2,7 @@
 
     python -m bt fetch [--id ID] [--only sp500|all] [--workers 8]   build/resume a snapshot
     python -m bt check [--id ID]                                    validate every symbol, write report
-    python -m bt study low9 [--universe sp500|liquid|both] ...      run the low-9 signal study
+    python -m bt study low9|high9|td9 [--universe sp500|liquid|both] run a signal study
     python -m bt sim low9 [--signal daily] [--slots 10] [--hold 10]  simulate a portfolio through the ledger
     python -m bt prereg double9-bear                                run a pre-registered evaluation
     python -m bt test                                               run the verification suite

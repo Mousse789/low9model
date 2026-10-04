@@ -44,4 +44,45 @@ class DoubleLow9:
         st[2] = now
         return now and not was
 
+class _Short:
+    direction = "short"
+
+class DailyHigh9(_Short):
+    name = "daily_high9"
+    description = "Daily TD sell setup completes (9th consecutive close above the close 4 bars earlier); measured as a short."
+
+    def new_state(self):
+        return TDSetup("sell")
+
+    def on_bar(self, st, bar):
+        return st.update(bar.close) == 9
+
+class WeeklyHigh9(_Short):
+    name = "weekly_high9"
+    description = "Weekly TD sell setup completes on a finished week; measured as a short."
+
+    def new_state(self):
+        return WeeklyTDSetup("sell")
+
+    def on_bar(self, st, bar):
+        before = st.weekly
+        after = st.update(bar.close, bar.week_end)
+        return bar.week_end and after == 9 and before != 9
+
+class DoubleHigh9(_Short):
+    name = "double_high9"
+    description = "Daily and weekly sell setups both at 9 or more; fires on the first day both hold; measured as a short."
+
+    def new_state(self):
+        return [TDSetup("sell"), WeeklyTDSetup("sell"), False]
+
+    def on_bar(self, st, bar):
+        daily, weekly, was = st
+        dc = daily.update(bar.close)
+        weekly.update(bar.close, bar.week_end)
+        now = dc >= 9 and weekly.provisional >= 9
+        st[2] = now
+        return now and not was
+
 ALL = [DailyLow9(), WeeklyLow9(), DoubleLow9()]
+HIGH = [DailyHigh9(), WeeklyHigh9(), DoubleHigh9()]

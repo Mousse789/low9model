@@ -9,9 +9,14 @@ that differs between the signal set and the base set is the signal.
 Trade rule (the fill model), for a signal at the close of bar i and holding h bars:
     entry  open of bar i+1            (decided after i's close, so never filled at it)
     exit   close of bar i+h           (a time exit fixed in advance — no peeking)
-    return (exit * (1 - cost) + dividends with ex-date in (i+1, i+h])
+    long   (exit * (1 - cost) + dividends with ex-date in (i+1, i+h])
            / (entry * (1 + cost)) - 1        i.e. cash received / cash paid - 1
+    short  (entry * (1 - cost) - exit * (1 + cost) - those dividends) / entry
+           — sell at the open, buy back at the close, pay the dividends; per $ shorted
     win    return > 0
+    excess long: return - benchmark; short: return + benchmark (vs. shorting the market)
+A strategy declares `direction = "short"` to be measured as a short (default long), and
+is compared with random SHORT entries.
 Skipped: no bar within MAX_ENTRY_GAP trading days after the signal (halted / delisted).
 If the series ends early (delisted), the trade exits at the last close and is counted.
 If the window runs past the end of the data, the outcome is unknown and not counted.
@@ -104,7 +109,9 @@ class Study:
         t0 = time.time()
         self._canary(symbols or self.universe.pool)
         H, cost, cal = self.H, self.cost, self.cal
-        base = {h: DateGroups() for h in H}
+        base = {"long": {h: DateGroups() for h in H}, "short": {h: DateGroups() for h in H}}
+        direction = {s.name: getattr(s, "direction", "long") for s in self.strategies}
+        need_short = "short" in direction.values()
         sig = {s.name: {h: DateGroups() for h in H} for s in self.strategies}
         events = {s.name: [] for s in self.strategies}
         covered, excluded, no_data = {}, {}, []
@@ -152,23 +159,30 @@ class Study:
                             continue
                     if self.holdout and b.d[x] >= self.holdout:
                         continue
-                    net = (b.c[x] * (1 - cost) + cum[x] - cum[e]) / (entry * (1 + cost)) - 1
+                    divs = cum[x] - cum[e]
+                    net = (b.c[x] * (1 - cost) + divs) / (entry * (1 + cost)) - 1
                     br = self.bench.ret(b.d[e], b.d[x])
                     if br is None:
                         counts["benchmark_missing"] += 1
                         br = 0.0
-                    exc = net - br
-                    win = net > 0
-                    base[h].add(d, win, net, exc)
+                    out = {"long": (net > 0, net, net - br)}
+                    base["long"][h].add(d, *out["long"])
+                    if need_short:
+                        snet = (entry * (1 - cost) - b.c[x] * (1 + cost) - divs) / entry
+                        out["short"] = (snet > 0, snet, snet + br)
+                        base["short"][h].add(d, *out["short"])
                     for name in fired:
-                        sig[name][h].add(d, win, net, exc)
+                        win, r, exc = out[direction[name]]
+                        sig[name][h].add(d, win, r, exc)
                         if h == H[-1]:
-                            events[name].append((sym, d, net, exc))
+                            events[name].append((sym, d, r, exc))
                             if flag == "ended":
                                 counts["ended_early_exits"] += 1
             if progress and k % 200 == 0:
                 print(f"    {k}/{len(pool)} symbols  {time.time() - t0:.0f}s", flush=True)
-        self.base, self.sig, self.events = base, sig, events
+        self.base_by_dir, self.direction = base, direction
+        self.base = base["long"]          # long base, kept as the default view
+        self.sig, self.events = sig, events
         self.covered, self.excluded, self.no_data, self.counts = covered, excluded, no_data, counts
         self.elapsed = time.time() - t0
         return self
@@ -200,9 +214,9 @@ class Study:
                "strategies": {}}
         backfilled = getattr(u, "backfilled", lambda d: False)
         for s in self.strategies:
-            r = {"description": s.description, "horizons": {}}
+            r = {"description": s.description, "direction": self.direction[s.name], "horizons": {}}
             for h in self.H:
-                g, base = self.sig[s.name][h], self.base[h]
+                g, base = self.sig[s.name][h], self.base_by_dir[self.direction[s.name]][h]
                 cut = lambda keep: (g.subset(keep), base.subset(keep))
                 pit_s, pit_b = cut(lambda d: not backfilled(d))
                 bf_s, bf_b = cut(backfilled)

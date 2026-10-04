@@ -55,6 +55,8 @@ class Book:
 class Sim:
     def __init__(self, loader, universe, strategy, start="1990-01-01", end=None, initial=100_000.0,
                  cost_bps=5.0, fractional=False, symbols=None, check_every_bar=True):
+        if getattr(getattr(strategy, "signal", strategy), "direction", "long") != "long":
+            raise ValueError("portfolio simulation is long-only; study short signals with `bt study`")
         self.loader, self.universe, self.strategy = loader, universe, strategy
         self.cal = loader.cal
         self.start = date.fromisoformat(start).toordinal()

@@ -7,7 +7,7 @@ runs every time.
 ```bash
 python -m bt fetch                         # download/resume today's price snapshot (~6k symbols, 1989→now)
 python -m bt check                         # validate every series; write check.json
-python -m bt test                          # verification suite (42 tests, ~3 s)
+python -m bt test                          # verification suite (52 tests, ~3 s)
 python -m bt study low9 --universe both    # signal study: low-9 vs random entry, 1990→now
 python -m bt sim low9 --signal daily --slots 10 --hold 10   # portfolio through the ledger
 ```
@@ -39,11 +39,11 @@ produced it.
   the portfolio simulator with unlimited slots must reproduce the study's trade returns.
 - **The checks bite** — tampering with the ledger by one cent fails reconciliation; a
   strategy that peeks one bar ahead is caught by the canary.
-- **Mutation check** — the suite was run against 16 deliberately planted bugs (same-bar
+- **Mutation check** — the suite was run against 18 deliberately planted bugs (same-bar
   entry, dividend on the wrong bar, dropped costs, off-by-one holds, wrong TD comparison,
   missing flip, ledger cost/dividend slips, gap-stop fill price, late exits, mid-week weekly
   commits, ignored membership, unchecked instrument type, skipped reused-ticker check,
-  tolerated bad ticks, liquidity ranking used in its own month); every one makes it fail.
+  tolerated bad ticks, liquidity ranking used in its own month, short trades skipping dividends, short signals compared with random longs); every one makes it fail.
 
 ## What it cannot fix
 
