@@ -20,6 +20,14 @@ Data: Yahoo chart API (daily bars); weekly bars resampled locally. Standard libr
 import sys, time, json, csv, io, re, argparse, urllib.request, statistics
 from collections import OrderedDict, defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
+
+# The live scan counts setups with the backtest framework's own indicator, so what the
+# page shows today is exactly the signal that was backtested.
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from bt.signals import TDSetup, WeeklyTDSetup  # noqa: E402
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124 Safari/537.36")
@@ -114,43 +122,24 @@ def to_weekly(rows):
         wk[_wkey(t)] = c
     return list(wk.values())
 
-# ---------- TD setup counts ----------
+# ---------- TD setup counts (bt.signals — the backtested definition) ----------
 def setup_count(closes, side):
-    """side='buy' -> low setup (close<close[-4]); 'sell' -> high setup (close>close[-4]). Returns running count."""
-    cnt = 0; res = []
-    for i, c in enumerate(closes):
-        if i >= 4 and ((c < closes[i - 4]) if side == "buy" else (c > closes[i - 4])):
-            cnt += 1
-        else:
-            cnt = 0
-        res.append(cnt)
-    return res
+    """Running TD Setup count; side='buy' -> low setup, 'sell' -> high setup.
+    Uses bt.signals.TDSetup: a count starts only after a price flip."""
+    td = TDSetup(side)
+    return [td.update(c) for c in closes]
 
 def weekly_asof_counts(rows, side):
-    """Weekly setup count as it stood on EACH daily bar.
+    """Weekly setup count as it stood on EACH daily bar, aligned 1:1 with `rows`.
 
-    Mirrors the live scan: the current (partial) week's close is that day's close,
-    completed weeks are frozen. Returned list is aligned 1:1 with `rows`.
+    Completed weeks are frozen; the current week is provisional, using that day's close
+    as the week's close — what a weekly chart shows mid-week (bt.signals.WeeklyTDSetup).
     """
-    fin, fcnt = [], []          # closes / counts of completed weeks
-    out = []
-    curkey = None
-    prev_close = prev_cnt = None
-    for t, c in rows:
-        key = _wkey(t)
-        if curkey is None:
-            curkey = key
-        elif key != curkey:
-            fin.append(prev_close); fcnt.append(prev_cnt)   # freeze the week that just ended
-            curkey = key
-        m = len(fin)
-        if m >= 4:
-            cond = (c < fin[m - 4]) if side == "buy" else (c > fin[m - 4])
-            cnt = (fcnt[-1] + 1) if cond else 0
-        else:
-            cnt = 0
-        prev_close, prev_cnt = c, cnt
-        out.append(cnt)
+    keys = [_wkey(t) for t, _ in rows]
+    wt, out = WeeklyTDSetup(side), []
+    for i, (_, c) in enumerate(rows):
+        wt.update(c, i + 1 < len(rows) and keys[i + 1] != keys[i])
+        out.append(wt.provisional)
     return out
 
 def conf_tier(d, w):
@@ -241,8 +230,8 @@ def scan(symbols, sleep=0.25):
             cur = dict(
                 daily_low=setup_count(dcloses, "buy")[-1],
                 daily_high=setup_count(dcloses, "sell")[-1],
-                weekly_low=setup_count(wcloses, "buy")[-1],
-                weekly_high=setup_count(wcloses, "sell")[-1],
+                weekly_low=weekly_asof_counts(rows, "buy")[-1],
+                weekly_high=weekly_asof_counts(rows, "sell")[-1],
             )
             if max(cur.values()) >= 7:
                 vol, depth, above_ma = hit_features(dcloses, wcloses)
