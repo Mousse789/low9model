@@ -38,14 +38,15 @@ def read_series(snap_dir, sym, manifest):
         o, h, l, c = q["open"][k], q["high"][k], q["low"][k], q["close"][k]
         if o is None or h is None or l is None or c is None or o <= 0 or h <= 0 or l <= 0 or c <= 0:
             continue
-        keep[_day(t, off)] = (o, c)                        # a later duplicate replaces an earlier one
+        keep[_day(t, off)] = (o, c, q["volume"][k] or 0)  # a later duplicate replaces an earlier one
     period = (r["meta"].get("currentTradingPeriod") or {}).get("regular") or {}
     if keep and period.get("end") and meta.get("fetched"):
         last = max(keep)
         if last == _day(period["end"], off) and datetime.fromisoformat(meta["fetched"]).timestamp() < period["end"]:
             del keep[last]
     days = sorted(keep)
-    s = {"d": days, "o": [keep[x][0] for x in days], "c": [keep[x][1] for x in days], "div": {}}
+    s = {"d": days, "o": [keep[x][0] for x in days], "c": [keep[x][1] for x in days],
+         "v": [float(keep[x][2]) for x in days], "div": {}}
     for ev in sorted((r.get("events") or {}).get("dividends", {}).values(), key=lambda e: e["date"]):
         dd = _day(ev["date"], off)
         j = next((k for k, x in enumerate(days) if x >= dd), len(days))
@@ -208,6 +209,31 @@ def reproduce(snap_dir, excluded, progress=None):
         if progress and k % 200 == 0:
             progress(k, len(tickers))
     return sig, base
+
+def liquid_ranking(snap_dir, symbols, months, n=1000, lookback=63):
+    """Independent top-n by trailing average dollar volume, ranked on each listed month's last
+    trading day (per symbol: its last bar in that month) and applied to the next month.
+    months: [(year, month)] of the month the ranking APPLIES to. -> {(y, m): set(symbols)}"""
+    manifest = json.loads((Path(snap_dir) / "manifest.json").read_text(encoding="utf-8"))
+    want = {}
+    for y, m in months:
+        py, pm = (y, m - 1) if m > 1 else (y - 1, 12)
+        want[(py, pm)] = (y, m)
+    scores = {k: [] for k in months}
+    for sym in symbols:
+        s = read_series(Path(snap_dir), sym, manifest)
+        d, c, v = s["d"], s["c"], s["v"]
+        last_in_month = {}
+        for i, x in enumerate(d):
+            dt = date.fromordinal(x)
+            last_in_month[(dt.year, dt.month)] = i
+        for ym, target in want.items():
+            i = last_in_month.get(ym)
+            if i is None or i + 1 < lookback:
+                continue
+            dv = sum(c[j] * v[j] for j in range(i - lookback + 1, i + 1)) / lookback
+            scores[target].append((dv, sym))
+    return {k: {s for _, s in sorted(v, reverse=True)[:n]} for k, v in scores.items()}
 
 def compare(bt_groups, repro_groups):
     """-> (cells compared, list of mismatch descriptions) for one {day: [n, w, s, ...]} table."""

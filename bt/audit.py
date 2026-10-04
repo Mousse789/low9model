@@ -431,6 +431,84 @@ class Audit:
                  f"final equity ${r['final_equity']:,.2f} — " + ("identical to the stored result" if same else
                  f"stored {want['trades']:,} trades / ${want['final_equity']:,.2f}"))
 
+    def code_liquid_ranking(self):
+        from . import audit_repro as R
+        from .snapshot import BENCHMARKS
+        from .universe import LiquidTopN
+        rng = random.Random(7)
+        months = sorted({(rng.randrange(1992, 2026), rng.randrange(1, 13)) for _ in range(6)})
+        chk = json.loads((self.snap.dir / "check.json").read_text(encoding="utf-8"))
+        excluded = set(chk["excluded"]) | set(BENCHMARKS)
+        syms = [s for s in self.snap.symbols("ok") if s not in excluded]
+        print(f"         independent ranking for {months} over {len(syms):,} symbols ...", flush=True)
+        indep = R.liquid_ranking(self.snap.dir, syms, months)
+        def stream():
+            for s in syms:
+                b = self.loader.load(s)
+                if b is not None and b.ok:
+                    yield s, b
+        ranks, pool = LiquidTopN.rank(stream())
+        u = LiquidTopN.from_ranks(ranks, pool, n=1000)
+        bad = []
+        for (y, m), want in indep.items():
+            got = u.membership.get(y * 12 + m - 1, frozenset())
+            if got != want:
+                bad.append(f"{y}-{m:02d}: {len(got ^ want)} symbols differ")
+        self.add("code", "liquid-ranking", "PASS" if not bad else "FAIL",
+                 f"top-1,000 liquid membership recomputed independently from the raw files for "
+                 f"{', '.join(f'{y}-{m:02d}' for y, m in months)}: " + ("identical member lists" if not bad else "; ".join(bad)))
+
+    def code_benchmark(self):
+        from .study import Benchmark
+        bench = Benchmark(self.loader)
+        spy, tr = self.loader.load("SPY"), self.loader.load("^SP500TR")
+        rng = random.Random(11)
+        bad, n = [], 0
+        cal = self.loader.cal.days
+        for _ in range(300):
+            i = rng.randrange(250, len(cal) - 70)
+            e, x = cal[i], cal[i + rng.choice((5, 10, 20, 60))]
+            got = bench.ret(e, x)
+            if e > spy.d[0]:
+                ie, ix = list(spy.d).index(e), list(spy.d).index(x)
+                divs = sum(spy.div.get(k, 0.0) for k in range(ie + 1, ix + 1))
+                want = (spy.c[ix] + divs) / spy.o[ie] - 1
+            else:
+                ie, ix = list(tr.d).index(e), list(tr.d).index(x)
+                want = tr.c[ix] / tr.c[ie - 1] - 1
+            n += 1
+            if abs(got - want) > 1e-12:
+                bad.append((iso(e), iso(x), got, want))
+        self.add("code", "benchmark-returns", "PASS" if not bad else "FAIL",
+                 f"{n} random holding windows: the S&P benchmark return (SPY open→close with dividends; total-return "
+                 f"index before 1993) equals an independent recomputation" if not bad else f"mismatches {bad[:3]}")
+
+    def code_sim_vs_study_real(self):
+        from .sim import Sim, Low9Portfolio
+        from .strategies.low9 import DailyLow9
+        from .study import Study
+        from .universe import SP500
+        u = SP500(self.snap)
+        syms = [s for s in u.pool if self.snap.status(s) == "ok"][::15]
+        st = Study(self.snap, u, [DailyLow9()], horizons=(10,), cost_bps=5, loader=self.loader).run(symbols=syms, progress=False)
+        loaded = {s: self.loader.load(s) for s in syms}
+        want = {}
+        for sym, day, net, _ in st.events["daily_low9"]:
+            b = loaded[sym]
+            i = list(b.d).index(day)
+            if b.d[-1] >= self.loader.cal.stale_cutoff(10) and i + 10 < len(b):
+                want[(sym, b.d[i + 1])] = net
+        sim = Sim(self.loader, u, Low9Portfolio(DailyLow9(), slots=10 ** 6, hold=10), initial=1e12, cost_bps=5,
+                  fractional=True, symbols=syms).run()
+        got = {(t.sym, t.entry_day): t.ret for t in sim.ledger.trades}
+        missing = set(want) - set(got)
+        off = [k for k in set(want) & set(got) if abs(want[k] - got[k]) > 1e-9]
+        self.add("code", "sim-vs-study-real", "PASS" if not missing and not off else "FAIL",
+                 f"{len(want):,} real daily low-9 trades ({len(syms)} S&P stocks, 10-day hold): the portfolio simulator's "
+                 f"ledger P&L equals the study's outcome for every one" if not missing and not off else
+                 f"{len(missing)} study trades absent from the simulation, {len(off)} with different returns, e.g. "
+                 f"{sorted(missing)[:3]} {off[:3]}")
+
     # ======================= stats =======================
     def stats_calibration(self):
         from .stats import DateGroups, summarize
@@ -553,7 +631,9 @@ class Audit:
             plan.append(("code", "mutations", self.code_mutations))
         plan += [("code", "reproduction", self.code_reproduction), ("code", "determinism", self.code_determinism),
                  ("code", "canary", self.code_canary_real), ("code", "live-vs-backtest", self.code_live_vs_backtest),
-                 ("code", "sim-rerun", self.code_sim_rerun), ("stats", "calibration", self.stats_calibration),
+                 ("code", "sim-rerun", self.code_sim_rerun), ("code", "liquid-ranking", self.code_liquid_ranking),
+                 ("code", "benchmark", self.code_benchmark), ("code", "sim-vs-study-real", self.code_sim_vs_study_real),
+                 ("stats", "calibration", self.stats_calibration),
                  ("site", "backtests", self.site_backtests), ("site", "low9", self.site_low9),
                  ("results", "provenance", self.results_provenance)]
         for section, name, fn in plan:
