@@ -16,7 +16,7 @@ from .universe import SP500, LiquidTopN
 
 RESULTS = Path(__file__).resolve().parent.parent / "data" / "bt" / "results"
 
-def code_version():
+def _code_version_now():
     root = Path(__file__).resolve().parent.parent
     h = hashlib.sha256()
     for p in sorted((root / "bt").rglob("*.py")):
@@ -29,6 +29,13 @@ def code_version():
     except Exception:
         commit, dirty = None, None
     return {"git_commit": commit, "bt_dirty": dirty, "bt_source_sha256": h.hexdigest()[:16]}
+
+# Captured when the process starts (this module is imported before any work begins), so a
+# result records the code that actually ran — not whatever is on disk when it finishes.
+_CODE_AT_START = _code_version_now()
+
+def code_version():
+    return dict(_CODE_AT_START)
 
 def build_universe(kind, snap, loader, top_n=1000):
     if kind == "sp500":
