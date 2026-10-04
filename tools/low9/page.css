@@ -58,6 +58,11 @@
 .perf .pv{font-weight:700}
 .perf .pv .pn{display:block;font-weight:400;font-size:11px;color:var(--muted)}
 .perf .pv.gp{color:var(--pos)} .perf .pv.gn{color:var(--neg)} .perf .pv.gm{color:var(--warn)}
+.perf .pv.gx{color:var(--ink2)}
+.bt-seg{padding:2px 2px 10px}
+.pnote .k-gp{color:var(--pos);font-weight:650}
+.pnote .k-gn{color:var(--neg);font-weight:650}
+.pnote a{color:var(--ink)}
 .perf .pv .dash{color:var(--muted)}
 .pnote{color:var(--muted);font-size:11.5px;line-height:1.6;padding:12px 10px 14px}
 

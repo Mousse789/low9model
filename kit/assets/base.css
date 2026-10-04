@@ -117,6 +117,8 @@ code{font:12.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;background:v
 .tile .l{display:flex;align-items:flex-start;gap:7px;margin-top:10px;font-size:11px;color:var(--muted);
   text-transform:uppercase;letter-spacing:.55px;font-weight:600}
 .tile .l .dot{margin-top:3px}
+.tile .v.txt,.kpi .v.txt{font-size:19px;line-height:1.25;letter-spacing:-.2px}
+.tile .v.txt{padding-top:5px}
 .tile.hl{border-color:var(--tone,var(--acc));background:linear-gradient(180deg,var(--acc-1),transparent 70%)}
 
 .sl{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12px;text-transform:uppercase;
@@ -154,6 +156,11 @@ table.data th{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;colo
 .toolbar input[type=range]{width:100%;accent-color:var(--acc)}
 .toolbar input[type=checkbox]{accent-color:var(--acc)}
 @media (max-width:640px){.toolbar{position:static}}
+
+.seg{display:inline-flex;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
+.seg button{background:none;border:0;border-radius:7px;padding:4px 11px;font-size:12.5px;color:var(--ink2);cursor:pointer}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08),inset 0 0 0 1px var(--line)}
 
 .empty,table.data td.empty{color:var(--muted);text-align:center;padding:16px}
 .empty-state{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:48px 20px;

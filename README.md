@@ -2,8 +2,11 @@
 
 A small static site that brings several market tools together. It has an **Overview**
 page with one summary card per tool, plus one page per tool, all sharing a sidebar, a
-light/dark theme and one set of components. The first tool is **Low-9 / High-9**, a
-TD Sequential scanner (九转序列).
+light/dark theme and one set of components. Tools so far:
+
+- **Low-9 / High-9** (Signals): a TD Sequential scanner (九转序列), daily and weekly.
+- **Backtests** (Research): results from the `bt` framework, which tests every signal from
+  1990 to now against random entry, with pre-registered hypothesis tests.
 
 Standard library only: no web framework and no build tooling. Each page is a single
 self-contained HTML file, so the `site/` folder works opened from disk, emailed, or
@@ -37,6 +40,7 @@ kit/                    the shared site framework
   assets/base.js        theme toggle, mobile menu, timestamps in the site timezone
 tools/
   low9/                 one folder per tool (see below)
+  backtests/            shows the newest bt results (reads data/bt/results/)
 bt/                     backtest framework (see bt/README.md)
 tests/                  bt verification suite: python -m bt test
 data/                   each tool's latest output, data/<slug>.json   (git-ignored)
@@ -69,6 +73,9 @@ colours are CSS variables in `kit/assets/base.css`, defined once for each theme.
 
    def refresh(out_path, argv):   # optional: fetch data, write JSON to out_path
        ...
+
+   def load():                    # optional: return data from somewhere other than
+       ...                        #   data/<slug>.json (Backtests reads bt results)
 
    def summary(data):             # Overview card + sidebar badge
        return dict(kpis=[("Holdings", 12, ""), ("Up today", 8, "pos")],

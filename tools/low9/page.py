@@ -26,6 +26,7 @@ import html
 from pathlib import Path
 
 from kit import ui
+from tools.backtests import data as bt_results
 
 HERE = Path(__file__).resolve().parent
 CSS = (HERE / "page.css").read_text(encoding="utf-8")
@@ -199,7 +200,83 @@ def conf_section(title, sub, rows, side):
     head = ui.panel_head(title, TONE[side], n, sub, n_tone="acc")
     return ui.panel(head, f'<table class="data">{conf_rows_html(rows, side)}</table>', cls="hl")
 
-# ---------- performance (one table, low and high colour-separated) ----------
+# ---------- performance: verified numbers from the bt framework ----------
+BT_ROWS = [("low", "Low 9 — did price go up? (measured as a buy)",
+            [("double_low9", "★★ Double 9 — daily + weekly"), ("weekly_low9", "Weekly 9"), ("daily_low9", "Daily 9")]),
+           ("high", "High 9 — did price go down? (measured as a short)",
+            [("double_high9", "★★ Double 9 — daily + weekly"), ("weekly_high9", "Weekly 9"), ("daily_high9", "Daily 9")])]
+BT_UNIVERSES = [("liquid-top-n", "Top 1,000 liquid"), ("sp500-pit", "S&P 500")]
+
+def _bt_stat(study, universe, name, h):
+    for s in study["studies"]:
+        if s["universe"] == universe and name in s["strategies"]:
+            a = s["strategies"][name]["horizons"].get(str(h), {}).get("all")
+            return a if a and a.get("n") else None
+    return None
+
+def bt_perf_table(study):
+    """One table per universe (toggle), low then high, horizons as columns. Each cell: win
+    rate, the random-entry rate beside it, and the edge's evidence class."""
+    def cell(a):
+        if not a:
+            return '<td class="pv"><span class="dash">–</span></td>'
+        lo, hi = a["edge_ci"]
+        cls = "gp" if lo > 0 else ("gn" if hi < 0 else "gx")
+        tip = (f'{a["n"]:,} signals on {a["n_dates"]:,} days · edge {100 * a["edge"]:+.1f} pts '
+               f'(95% {100 * lo:+.1f} to {100 * hi:+.1f}) · average trade {100 * a["mean_net"]:+.2f}%')
+        return (f'<td class="pv {cls}" title="{tip}">{100 * a["win_rate"]:.1f}%'
+                f'<span class="pn">vs {100 * a["base_rate"]:.1f}% random · {100 * a["edge"]:+.1f}</span></td>')
+    head = ('<tr><td class="pl"></td><td class="ph">1 week<br><i>5d</i></td><td class="ph">2 weeks<br><i>10d</i></td>'
+            '<td class="ph">1 month<br><i>20d</i></td><td class="ph">3 months<br><i>60d</i></td></tr>')
+    present = [(u, l) for u, l in BT_UNIVERSES if any(s["universe"] == u for s in study["studies"])]
+    tables = []
+    for k, (u, _) in enumerate(present):
+        body = ""
+        for side, title, rows in BT_ROWS:
+            if not any(_bt_stat(study, u, n, 60) for n, _ in rows):
+                continue
+            tone = "pos" if side == "low" else "neg"
+            body += f'<tr class="grp t-{tone}"><td class="pl" colspan="5">{ui.dot(tone)} {title}</td></tr>'
+            for name, label in rows:
+                body += (f'<tr class="{"vv" if name.startswith("double") else "base"}"><td class="pl">{label}</td>'
+                         + "".join(cell(_bt_stat(study, u, name, h)) for h in CONF_H) + "</tr>")
+        tables.append(f'<div class="bt-u" data-u="{u}"{"" if k == 0 else " hidden"}><div class="scroll-x">'
+                      f'<table class="perf">{head}{body}</table></div></div>')
+    seg = "".join(f'<button data-v="{u}" class="{"on" if k == 0 else ""}">{ui.esc(l)}</button>'
+                  for k, (u, l) in enumerate(present))
+    period = study["studies"][0]["period"]
+    note = ('<div class="pnote">Win rate after the signal, next to the win rate of the same trade entered at random on '
+            'the same stocks and days. <span class="k-gp">Green</span> = clear edge, <span class="k-gn">red</span> = '
+            "clearly worse than random, grey = can't be told apart from chance (its 95% range crosses zero). Tested "
+            f'{ui.esc(period[0][:4])}–{ui.esc(period[1][:4])} with the <code>bt</code> framework: point-in-time '
+            'universes, entry at the next open, costs included. Hover a cell for detail; the '
+            '<a href="backtests.html">Backtests</a> page has the full analysis.</div>')
+    return (f'<div class="bt-seg"><div class="seg" id="bt-useg" role="group">{seg}</div></div>'
+            + "".join(tables) + note)
+
+def bt_parts(study, universe="sp500-pit", h=60):
+    parts = []
+    for name, label in (("double_low9", "double 9"), ("daily_low9", "daily")):
+        a = _bt_stat(study, universe, name, h)
+        if a:
+            parts.append(f'{label} {100 * a["win_rate"]:.1f}% vs {100 * a["base_rate"]:.1f}% random')
+    return parts
+
+def bt_headline(study):
+    parts = bt_parts(study)
+    if not parts:
+        return '<b class="hl">Backtest</b>'
+    return (f'<b class="hl">Low 9 over 3 months</b> <span class="hl2">— ' + " · ".join(parts)
+            + " (S&amp;P 500, 1990 → now)</span>")
+
+def bt_high_caveat(study):
+    a = _bt_stat(study, "sp500-pit", "daily_high9", 60)
+    if not a:
+        return ""
+    return (f'<span class="caveat">as a short over 3 months: {100 * a["win_rate"]:.1f}% win vs '
+            f'{100 * a["base_rate"]:.1f}% random</span>')
+
+# ---------- fallback: the scanner's own quick 2-year estimate (unverified) ----------
 def perf_table(P):
     """Merged backtest: confluence tiers + single-timeframe baselines, per side.
 
@@ -235,10 +312,10 @@ def perf_table(P):
             + drow("★ 9 + near — other timeframe 7–8", "conf_sell_near", "vv")
             + wrow("Weekly 9 alone", "weekly_sell", "base")
             + drow("Daily 9 alone", "daily_sell", "base"))
-    note = ('<div class="pnote">Win rate = how often price moved the expected way. The number under it is the '
-            '<i>raw</i> average price move, so on the high-9 half a negative average is the favourable one. '
-            'Hover any cell for the median. Backtest covers ~2y of history across this universe; confluence rows '
-            'count each episode once, from the day it first appeared.</div>')
+    note = ('<div class="pnote"><b>Quick 2-year estimate from the scanner — not verified.</b> Run '
+            '<code>python -m bt study td9</code> for tested numbers. Win rate = how often price moved the expected '
+            'way; the number under it is the raw average move. There is no random-entry comparison, so it overstates '
+            'the edge in a rising market.</div>')
     return f'<div class="scroll-x"><table class="perf">{head}{low}{high}</table></div>{note}'
 
 def perf_parts(P):
@@ -287,13 +364,14 @@ def summary(data):
     C, P = data["cls"], data.get("perf", {})
     lc, hc = conf_rows(C, "low"), conf_rows(C, "high")
     n = lambda k: len(C.get(k, []))
-    parts = perf_parts(P)
+    study = bt_results.latest_study()
+    parts = bt_parts(study) if study else perf_parts(P)
     return dict(
         kpis=[("Low double 9", len(lc), "acc"),
               ("Weekly low 9", n("weekly_low_9"), "pos"),
               ("Daily low 9", n("daily_low_9"), "pos"),
               ("High double 9", len(hc), "neg")],
-        note=ui.esc("Low 9 over 3 months — " + " · ".join(parts) + " went up") if parts else "",
+        note=ui.esc("Low 9 over 3 months — " + " · ".join(parts)) if parts else "",
         asof=data.get("asof"),
         foot=f'{data.get("scanned", 0):,} scanned',
         badge=(len(lc) + len(hc)) or None,
@@ -352,9 +430,17 @@ def render(data):
                             "9 daily closes above the close 4 days earlier",
                             "High 9 already extended")
 
-    perf_fold = ui.fold(f'{ui.dot("acc")}{perf_headline(P)}'
-                        f'<small>open for the full backtest — both sides, all horizons</small>',
-                        perf_table(P), cls="perffold")
+    study = bt_results.latest_study()
+    if study:
+        perf_fold = ui.fold(f'{ui.dot("acc")}{bt_headline(study)}'
+                            f'<small>open for the tested numbers — both sides, all horizons</small>',
+                            bt_perf_table(study), cls="perffold")
+        caveat = bt_high_caveat(study)
+    else:
+        perf_fold = ui.fold(f'{ui.dot("acc")}{perf_headline(P)}'
+                            f'<small>quick scanner estimate — not verified</small>',
+                            perf_table(P), cls="perffold")
+        caveat = high_caveat(P)
 
     any_scored = any(isinstance(r.get("score"), (int, float)) for rows in C.values() for r in rows)
     base = data.get("model_base_win")
@@ -397,13 +483,13 @@ def render(data):
 {hero}
 {ui.section_label("Low 9 — potential bottoms (bounce up)", t="pos")}
 {low_block}
-{ui.section_label("High 9 — potential tops (reverse / drop)", high_caveat(P), t="neg")}
+{ui.section_label("High 9 — potential tops (reverse / drop)", caveat, t="neg")}
 {high_block}
 {note_fold}
 </div>"""
     meta = [f'<span class="pill">{ui.dot("pos")}<span>Data as of {ui.time_tag(data.get("asof"), ago=True)}</span></span>',
             f'<span class="pill">{data["scanned"]:,} scanned · {html.escape(data.get("universe", ""))}</span>']
     return dict(
-        subtitle="TD Sequential setups (九转序列) — 9 straight closes beyond the close 4 bars earlier. "
-                 "Daily and weekly, with a ~2-year backtest of every signal.",
-        meta=meta, body=body, css=CSS, js=JS if has_pe else "")
+        subtitle="TD Sequential setups (九转序列) — 9 straight closes beyond the close 4 bars earlier, "
+                 "daily and weekly. Backtested 1990 → now with the <code>bt</code> framework.",
+        meta=meta, body=body, css=CSS, js=JS)

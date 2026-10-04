@@ -11,8 +11,11 @@ from . import shell, ui
 from .config import DATA_DIR, SITE_DIR, SITE_NAME
 from .registry import TOOLS
 
-def _load(slug):
-    path = DATA_DIR / f"{slug}.json"
+def _load(tool):
+    """A tool may provide load(); otherwise its data is data/<slug>.json."""
+    if hasattr(tool, "load"):
+        return tool.load()
+    path = DATA_DIR / f'{tool.META["slug"]}.json'
     if not path.exists():
         return None
     with open(path, encoding="utf-8") as f:
@@ -54,7 +57,8 @@ def _card(tool, summ, data):
         return (f'<a class="tcard nodata" href="{m["slug"]}.html">{head}'
                 f'<div class="tcard-f">{ui.dot("mut")}<span>{hint}</span></div></a>')
     kpis = "".join(
-        f'<div class="kpi"><div class="v">{f"{v:,}" if isinstance(v, int) else ui.esc(v)}</div>'
+        f'<div class="kpi"><div class="v{" txt" if isinstance(v, str) and not any(c.isdigit() for c in v) else ""}">'
+        f'{f"{v:,}" if isinstance(v, int) else ui.esc(v)}</div>'
         f'<div class="l">{ui.dot(t) if t else ""}{ui.esc(l)}</div></div>'
         for l, v, t in summ.get("kpis", []))
     note = f'<div class="note">{summ["note"]}</div>' if summ.get("note") else ""
@@ -78,7 +82,7 @@ def build(out_dir=SITE_DIR):
     built = datetime.now(timezone.utc).isoformat(timespec="seconds")
     entries = []
     for tool in TOOLS:
-        data = _load(tool.META["slug"])
+        data = _load(tool)
         summ = _safe(tool.summary, data, what=f'{tool.META["name"]} summary')[0] if data is not None else None
         entries.append((tool, data, summ))
     nav_meta = [(t.META, s) for t, _, s in entries]

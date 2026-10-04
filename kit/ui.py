@@ -56,7 +56,8 @@ def tiles(items):
         label, value, t = it[:3]
         hl = len(it) > 3 and it[3]
         v = f"{value:,}" if isinstance(value, int) else esc(value)
-        out.append(f'<div class="tile{" hl" if hl else ""}{tone(t)}"><div class="v">{v}</div>'
+        txt = " txt" if isinstance(value, str) and not any(ch.isdigit() for ch in value) else ""
+        out.append(f'<div class="tile{" hl" if hl else ""}{tone(t)}"><div class="v{txt}">{v}</div>'
                    f'<div class="l">{dot(t) if t else ""}{esc(label)}</div></div>')
     return f'<div class="tiles">{"".join(out)}</div>'
 

@@ -1,3 +1,15 @@
+/* Backtest universe toggle. */
+(function(){
+  var seg = document.getElementById('bt-useg');
+  if(!seg) return;
+  seg.querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click', function(){
+      seg.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x === b); });
+      document.querySelectorAll('.bt-u').forEach(function(t){ t.hidden = t.dataset.u !== b.dataset.v; });
+    });
+  });
+})();
+
 /* Low-9 / High-9 P/E filter: low-9 rows keep P/E <= slider, high-9 rows keep P/E >= slider.
    Names with no trailing earnings, and the ★ double-9 lists, are never hidden. */
 (function(){
