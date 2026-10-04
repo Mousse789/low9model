@@ -1,0 +1,61 @@
+[
+  {
+    "name": "rsi14_below30",
+    "description": "R1 — Wilder's classic: RSI(14) closes below 30.",
+    "direction": "long",
+    "components": [{"id": "rsi", "type": "rsi_below", "n": 14, "level": 30}]
+  },
+  {
+    "name": "rsi2_below10",
+    "description": "R2 — Connors short-term: RSI(2) closes below 10.",
+    "direction": "long",
+    "components": [{"id": "rsi", "type": "rsi_below", "n": 2, "level": 10}]
+  },
+  {
+    "name": "rsi2_below10_uptrend",
+    "description": "R3 — Connors with his trend filter: RSI(2) below 10 while the close is above its 200-day average.",
+    "direction": "long",
+    "rule": "all",
+    "components": [{"id": "rsi", "type": "rsi_below", "n": 2, "level": 10},
+                   {"id": "trend", "type": "close_above_sma", "n": 200}]
+  },
+  {
+    "name": "low9_rsi2",
+    "description": "E1 — daily low-9 completes, with RSI(2) below 10 on that bar or one of the 2 before.",
+    "direction": "long",
+    "rule": "all",
+    "within": 3,
+    "anchor": "td",
+    "components": [{"id": "td", "type": "td_setup", "side": "buy", "count": 9},
+                   {"id": "rsi", "type": "rsi_below", "n": 2, "level": 10}]
+  },
+  {
+    "name": "low9_uptrend",
+    "description": "E2 — daily low-9 completes while the close is above its 200-day average.",
+    "direction": "long",
+    "rule": "all",
+    "anchor": "td",
+    "components": [{"id": "td", "type": "td_setup", "side": "buy", "count": 9},
+                   {"id": "trend", "type": "close_above_sma", "n": 200}]
+  },
+  {
+    "name": "low9_rsi2_uptrend",
+    "description": "E3 — daily low-9 completes, RSI(2) below 10 within 3 bars, close above its 200-day average.",
+    "direction": "long",
+    "rule": "all",
+    "within": 3,
+    "anchor": "td",
+    "components": [{"id": "td", "type": "td_setup", "side": "buy", "count": 9},
+                   {"id": "rsi", "type": "rsi_below", "n": 2, "level": 10},
+                   {"id": "trend", "type": "close_above_sma", "n": 200}]
+  },
+  {
+    "name": "double9_rsi14",
+    "description": "E4 — daily and weekly TD buy setups both at 9 or more, with RSI(14) below 30, on the first day all three hold.",
+    "direction": "long",
+    "rule": "all",
+    "components": [{"id": "daily", "type": "td_setup_at_least", "side": "buy", "count": 9},
+                   {"id": "weekly", "type": "weekly_td_at_least", "side": "buy", "count": 9},
+                   {"id": "rsi", "type": "rsi_below", "n": 14, "level": 30}]
+  }
+]
