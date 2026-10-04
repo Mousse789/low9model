@@ -47,6 +47,12 @@
 .crit td:last-child{color:var(--ink2);font-size:12.5px}
 .crit-key{padding:10px 16px 12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
 
+/* RSI / ensemble verdicts */
+.rsi-verdicts td{vertical-align:middle}
+.rsi-verdicts td small{display:block;color:var(--muted);font-size:11.5px}
+.rsi-verdicts .badge{text-transform:none;font-size:11.5px;white-space:nowrap}
+.rsi-verdicts .muted{font-size:11.5px}
+
 /* simulations */
 .sims td{white-space:nowrap}
 .sims td:first-child{white-space:normal}

@@ -88,6 +88,23 @@
     }));
   }
 
+  // ---------- section 3: pre-registered RSI / ensemble test ----------
+  var rs = { p: 'holdout' };
+  function drawRsi(){
+    var el = document.getElementById('bk-rsi');
+    if(!el || !D.rsi) return;
+    forest(el, (D.rsi[rs.p] || []).map(function(r){
+      var lvl = Math.round(r.level * 100);
+      return { label: r.label, sub: r.sub, group: r.group,
+        left: pct(r.win) + '% <span>vs ' + pct(r.win - r.sd) + '%</span>',
+        est: r.sd, lo: r.ci[0], hi: r.ci[1],
+        tip: '<b>' + r.label + '</b><div>' + r.sub + '</div>' +
+             '<div>' + r.n.toLocaleString() + ' signals on ' + r.dates.toLocaleString() + ' days</div>' +
+             '<div>win rate ' + pct(r.win) + '% · random ' + pct(r.base) + '% · same day ' + pct(r.win - r.sd) + '%</div>' +
+             '<div>same-day edge ' + signed(r.sd) + ' (' + lvl + '% range ' + signed(r.ci[0]) + ' to ' + signed(r.ci[1]) + ')</div>' };
+    }));
+  }
+
   // segmented controls: <div class="seg" data-key="h" data-target="signals"><button data-v="5">
   document.querySelectorAll('.seg[data-key]').forEach(function(seg){
     seg.querySelectorAll('button').forEach(function(b){
@@ -95,9 +112,10 @@
         seg.querySelectorAll('button').forEach(function(x){ x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
         b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
         if(seg.dataset.target === 'prereg'){ pr[seg.dataset.key] = b.dataset.v; drawPrereg(); }
+        else if(seg.dataset.target === 'rsi'){ rs[seg.dataset.key] = b.dataset.v; drawRsi(); }
         else { st[seg.dataset.key] = b.dataset.v; drawSignals(); }
       });
     });
   });
-  drawSignals(); drawPrereg();
+  drawSignals(); drawPrereg(); drawRsi();
 })();

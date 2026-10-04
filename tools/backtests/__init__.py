@@ -27,7 +27,8 @@ def load():
     study = D.latest_study()
     if not study:
         return None
-    return {"study": study, "sims": D.latest_sims(), "prereg": D.latest_prereg()}
+    return {"study": study, "sims": D.latest_sims(), "prereg": D.latest_prereg(),
+            "rsi": D.latest_prereg("prereg-rsi-ensembles")}
 
 def _row(study, universe, name, h):
     for s in study["studies"]:
@@ -90,6 +91,71 @@ def _prereg_block(pr):
 day, so it doesn't count the general rebound after a selloff as skill. The <b>unseen</b> universe
 (liquidity ranks 1,001–2,000) was never examined before the test.</p>"""
     return body, {"rows": rows}
+
+RSI_SHORT = {
+    "rsi14_below30": ("RSI(14) below 30", "R1 · Wilder's classic", "RSI alone"),
+    "rsi2_below10": ("RSI(2) below 10", "R2 · Connors", "RSI alone"),
+    "rsi2_below10_uptrend": ("RSI(2) below 10, uptrend", "R3 · Connors with 200-day filter", "RSI alone"),
+    "low9_rsi2": ("Low-9 + RSI(2)", "E1 · RSI(2) < 10 within 3 bars", "Low-9 ensembles"),
+    "low9_uptrend": ("Low-9 in an uptrend", "E2 · close above 200-day average", "Low-9 ensembles"),
+    "low9_rsi2_uptrend": ("Low-9 + RSI(2), uptrend", "E3 · both filters", "Low-9 ensembles"),
+    "double9_rsi14": ("Double 9 + RSI(14)", "E4 · RSI(14) < 30", "Low-9 ensembles"),
+    "daily_low9": ("Daily low-9", "no filter", "Baselines"),
+    "double_low9": ("Double 9", "no filter", "Baselines"),
+}
+VERDICT_TONE = {"CONFIRMED AND IMPROVES THE LOW-9": "pos", "CONFIRMED": "pos",
+                "ADVANCED BUT NOT CONFIRMED": "warn", "NOT ADVANCED": "neg"}
+
+def _rsi_block(pr):
+    if not pr:
+        return "", None
+    runs = pr["runs"]
+
+    def stat(run, name, h="10"):
+        return runs[run]["strategies"][name]["horizons"][h]["all"]
+
+    def cell(run, name):
+        s = stat(run, name)
+        if not s.get("n"):
+            return "no signals"
+        lo, hi = s["edge_same_day_ci"]
+        return f"{100 * s['edge_same_day']:+.1f} <span class=\"muted\">[{100 * lo:+.1f}, {100 * hi:+.1f}]</span>"
+
+    rows = []
+    for name, verdict in pr["verdicts"].items():
+        label, sub_, _ = RSI_SHORT.get(name, (name, "", ""))
+        rows.append(f'<tr><td><b>{ui.esc(label)}</b><small>{ui.esc(sub_)}</small></td>'
+                    f'<td class="num">{cell("sp500/dev", name)}</td><td class="num">{cell("sp500/holdout", name)}</td>'
+                    f'<td><span class="badge t-{VERDICT_TONE.get(verdict, "mut")}">{ui.esc(verdict.lower())}</span></td></tr>')
+    chart = {}
+    for period, run in (("dev", "sp500/dev"), ("holdout", "sp500/holdout")):
+        out = []
+        for name in list(pr["verdicts"]) + ["daily_low9", "double_low9"]:
+            s = stat(run, name)
+            if not s.get("n"):
+                continue
+            label, sub_, group = RSI_SHORT.get(name, (name, "", ""))
+            out.append({"label": label, "sub": sub_, "group": group, "n": s["n"], "dates": s["n_dates"],
+                        "win": s["win_rate"], "base": s["base_rate"], "sd": s["edge_same_day"],
+                        "ci": s["edge_same_day_ci"], "level": s.get("level", 0.95)})
+        chart[period] = out
+    seg = _seg("p", "rsi", [("holdout", "Holdout 2013–2026 · 99%"), ("dev", "Development 1990–2012 · 95%")], "holdout")
+    body = f"""{ui.section_label('Pre-registered test — do RSI rules, or RSI added to the low-9, beat random entry?')}
+<section class="panel">
+  <div class="verdict"><p>Seven candidates from the literature, fixed before any RSI result was seen
+  (<code>bt/preregistered/{ui.esc(pr["registration"])}</code>). A candidate advances on 1990–2012 data and must confirm
+  on 2013–2026, which was evaluated once, with a stricter 99% range. Measure: 10-day same-day edge, S&amp;P 500.</p></div>
+  <div class="scroll-x"><table class="data rsi-verdicts">
+  <tr><th>Candidate</th><th class="num">Development (95%)</th><th class="num">Holdout (99%)</th><th>Verdict</th></tr>
+  {"".join(rows)}</table></div>
+</section>
+<div class="controls"><span class="lbl">Period</span>{seg}</div>
+<section class="panel"><div class="panel-h"><span class="ttl">10-day same-day edge, percentage points</span>
+  <small>dot = estimate · line = range · hover for detail</small></div>
+  <div class="forest" id="bk-rsi"></div></section>
+<p class="explain">Same-day edge compares each signal with the other S&amp;P 500 stocks bought on the same days.
+The baselines show the low-9 without any filter, so you can see whether adding RSI or a trend filter moved it.</p>"""
+    return body, chart
 
 def _sims_block(sims):
     if not sims:
@@ -161,8 +227,9 @@ def render(data):
     signals = D.compact_signals(st)
     universes = [u for u in ("sp500-pit", "liquid-top-n") if u in signals]
     pre_html, pre_data = _prereg_block(data["prereg"])
+    rsi_html, rsi_data = _rsi_block(data.get("rsi"))
     payload = {"signals": signals, "defaultH": "20", "defaultU": universes[0] if universes else None,
-               "prereg": pre_data}
+               "prereg": pre_data, "rsi": rsi_data}
     hseg = _seg("h", "signals", [("5", "5 days"), ("10", "10 days"), ("20", "20 days"), ("60", "60 days")], "20")
     useg = _seg("u", "signals", [(u, UNIVERSE_LABEL[u]) for u in universes], universes[0] if universes else "")
     mseg = _seg("m", "signals", [("edge", "vs random entry"), ("sd", "vs same day")], "edge")
@@ -188,6 +255,7 @@ def render(data):
 same universe, same days available, same costs. A line that crosses zero means the data can't tell the signal apart
 from chance. Low-9s are measured as buys, high-9s as shorts (a win is a falling price).</p>
 {pre_html}
+{rsi_html}
 {_sims_block(data["sims"])}
 {_data_block(st)}
 <div id="bk-tip" role="tooltip"></div>
