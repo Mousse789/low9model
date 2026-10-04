@@ -4,6 +4,7 @@
     python -m bt check [--id ID]                                    validate every symbol, write report
     python -m bt study low9 [--universe sp500|liquid|both] ...      run the low-9 signal study
     python -m bt sim low9 [--signal daily] [--slots 10] [--hold 10]  simulate a portfolio through the ledger
+    python -m bt prereg double9-bear                                run a pre-registered evaluation
     python -m bt test                                               run the verification suite
 """
 import argparse, sys
@@ -34,6 +35,10 @@ def cmd_study(a):
 def cmd_sim(a):
     from .run import sim_cli
     sim_cli(a)
+
+def cmd_prereg(a):
+    from .prereg import REGISTERED
+    REGISTERED[a.name](a.id)
 
 def cmd_test(a):
     import unittest
@@ -80,6 +85,10 @@ def main():
     m.add_argument("--cost-bps", type=float, default=5.0)
     m.add_argument("--top-n", type=int, default=1000)
     m.set_defaults(fn=cmd_sim)
+    r = sub.add_parser("prereg", help="run a pre-registered evaluation (bt/preregistered/)")
+    r.add_argument("name", choices=["double9-bear"])
+    r.add_argument("--id", default="latest")
+    r.set_defaults(fn=cmd_prereg)
     t = sub.add_parser("test", help="run the verification suite")
     t.add_argument("-v", "--verbose", action="store_true")
     t.set_defaults(fn=cmd_test)

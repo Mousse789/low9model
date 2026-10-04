@@ -114,12 +114,12 @@ class SP500:
                 f"ignored where the price series starts after the member joined (ticker reused).")
 
 class LiquidTopN:
-    name = "liquid-top-n"
 
-    def __init__(self, membership, n, pool):
-        self.n = n
+    def __init__(self, membership, n, pool, skip=0):
+        self.n, self.skip = n, skip
         self.membership = membership         # {month_key: frozenset(syms)}, applies to that month
         self.pool = pool
+        self.name = "liquid-top-n" if not skip else f"liquid-ranks-{skip + 1}-{skip + n}"
 
     @staticmethod
     def month_key(day):
@@ -127,8 +127,22 @@ class LiquidTopN:
         return d.year * 12 + d.month - 1
 
     @classmethod
-    def build(cls, bars_by_sym, n=1000, lookback=63, min_bars=63):
-        """Rank at every month end using only bars up to that day.
+    def build(cls, bars_by_sym, n=1000, lookback=63, min_bars=63, skip=0):
+        ranks, pool = cls.rank(bars_by_sym, lookback, min_bars)
+        return cls.from_ranks(ranks, pool, n, skip)
+
+    @classmethod
+    def from_ranks(cls, ranks, pool, n, skip=0):
+        """Members = ranks skip+1 .. skip+n of each month's ranking."""
+        membership = {k: frozenset(s for _, s in v[skip:skip + n]) for k, v in ranks.items()}
+        u = cls(membership, n, sorted(set().union(*membership.values())) if membership else [], skip)
+        u.ranked_among = len(pool)
+        return u
+
+    @classmethod
+    def rank(cls, bars_by_sym, lookback=63, min_bars=63):
+        """{month_key: [(avg dollar volume, sym), ...] best first}, ranked at every month
+        end from bars up to that day and applied to the following month.
 
         bars_by_sym: iterable of (sym, Bars). Streams symbols so only one is in memory.
         """
@@ -146,10 +160,7 @@ class LiquidTopN:
                 if last_of_month and i + 1 >= min_bars:
                     # ranked at this month end, applies to the NEXT month
                     ranks.setdefault(cls.month_key(b.d[i]) + 1, []).append((run / min(lookback, i + 1), sym))
-        membership = {k: frozenset(s for _, s in sorted(v, reverse=True)[:n]) for k, v in ranks.items()}
-        u = cls(membership, n, sorted(set().union(*membership.values())) if membership else [])
-        u.ranked_among = len(pool)
-        return u
+        return {k: sorted(v, reverse=True) for k, v in ranks.items()}, pool
 
     def mask(self, sym, days):
         return [sym in self.membership.get(self.month_key(d), ()) for d in days]
@@ -164,6 +175,7 @@ class LiquidTopN:
         return False
 
     def describe(self):
-        return (f"Top {self.n} by trailing 63-day average dollar volume, re-ranked monthly from data "
+        band = f"Top {self.n}" if not self.skip else f"Ranks {self.skip + 1}-{self.skip + self.n}"
+        return (f"{band} by trailing 63-day average dollar volume, re-ranked monthly from data "
                 f"available at each month end; ranked among {getattr(self, 'ranked_among', len(self.pool)):,} "
                 f"symbols with data (survivors only with free data); {len(self.pool):,} were ever members.")

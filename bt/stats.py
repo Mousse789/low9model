@@ -46,6 +46,32 @@ class DateGroups:
                 t[i] += g[i]
         return t
 
+def _same_day_arrays(signals, base):
+    K, W, E = [], [], []
+    for d, (k, w, _, _) in signals.by_date.items():
+        n_d, w_d = base.by_date[d][0], base.by_date[d][1]
+        K.append(k); W.append(w); E.append(k * w_d / n_d)
+    return K, W, E
+
+def same_day_edge_diff(sig_a, base_a, sig_b, base_b, B=2000, seed=11):
+    """Same-day edge of set A minus that of set B (e.g. bear days minus bull days), with a
+    bootstrap interval that resamples each set's dates independently."""
+    A, Bs = _same_day_arrays(sig_a, base_a), _same_day_arrays(sig_b, base_b)
+    if not A[0] or not Bs[0]:
+        return {"diff": None, "ci": (None, None)}
+
+    def edge(arrs, ix):
+        K, W, E = arrs
+        k = sum(K[i] for i in ix)
+        return (sum(W[i] for i in ix) - sum(E[i] for i in ix)) / k
+
+    ia, ib = list(range(len(A[0]))), list(range(len(Bs[0])))
+    point = edge(A, ia) - edge(Bs, ib)
+    rng = random.Random(seed)
+    boots = sorted(edge(A, rng.choices(ia, k=len(ia))) - edge(Bs, rng.choices(ib, k=len(ib))) for _ in range(B))
+    return {"diff": point, "ci": (percentile(boots, .025), percentile(boots, .975)),
+            "p_le_0": sum(1 for v in boots if v <= 0) / B}
+
 def summarize(signals, base, B=2000, seed=7):
     """signals, base: DateGroups for the signal trades and for every eligible stock-day.
     Every signal is itself an eligible stock-day, so each signal date has a same-day base."""

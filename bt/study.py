@@ -20,7 +20,8 @@ import time
 from datetime import date
 
 from .bars import Loader, iso
-from .stats import DateGroups, summarize
+from . import regimes as regime_defs
+from .stats import DateGroups, summarize, same_day_edge_diff
 from .signals import SMA
 
 MAX_ENTRY_GAP = 5          # trading days
@@ -58,17 +59,6 @@ class Benchmark:
         self.proxy_used += 1
         return self.tr.c[x] / self.tr.c[e - 1] - 1
 
-class Regime:
-    """Market regime on each day: S&P 500 above / below its 200-day average (causal)."""
-
-    def __init__(self, loader):
-        g = loader.load("^GSPC", check_calendar=False)
-        sma, self.bull = SMA(200), {}
-        for d, c in zip(g.d, g.c):
-            m = sma.update(c)
-            if m is not None:
-                self.bull[d] = c > m
-
 def _cumdiv(b):
     cum, run = [0.0] * len(b), 0.0
     for i in range(len(b)):
@@ -78,7 +68,7 @@ def _cumdiv(b):
 
 class Study:
     def __init__(self, snapshot, universe, strategies, horizons=(5, 10, 20, 60), cost_bps=5.0,
-                 start="1990-01-01", end=None, holdout_from=None, loader=None):
+                 start="1990-01-01", end=None, holdout_from=None, loader=None, regimes=("sma200",)):
         self.snap, self.universe, self.strategies = snapshot, universe, strategies
         self.H = tuple(horizons)
         self.cost = cost_bps / 1e4
@@ -88,7 +78,7 @@ class Study:
         self.end = date.fromisoformat(end).toordinal() if end else self.cal.days[-1]
         self.holdout = date.fromisoformat(holdout_from).toordinal() if holdout_from else None
         self.bench = Benchmark(self.loader)
-        self.regime = Regime(self.loader)
+        self.regimes = regime_defs.load(self.loader, regimes)
         self.stale_day = self.cal.stale_cutoff(ENDED_IF_STALE)
 
     def _canary(self, pool):
@@ -216,8 +206,14 @@ class Study:
                 cut = lambda keep: (g.subset(keep), base.subset(keep))
                 pit_s, pit_b = cut(lambda d: not backfilled(d))
                 bf_s, bf_b = cut(backfilled)
-                bull_s, bull_b = cut(lambda d: self.regime.bull.get(d) is True)
-                bear_s, bear_b = cut(lambda d: self.regime.bull.get(d) is False)
+                reg = {}
+                for rname, is_bear in self.regimes.items():
+                    bear_s, bear_b = cut(lambda d, m=is_bear: m.get(d) is True)
+                    bull_s, bull_b = cut(lambda d, m=is_bear: m.get(d) is False)
+                    reg[rname] = {"definition": regime_defs.DEFINITIONS[rname][0],
+                                  "bear": summarize(bear_s, bear_b, B=B),
+                                  "bull": summarize(bull_s, bull_b, B=B),
+                                  "bear_minus_bull_same_day": same_day_edge_diff(bear_s, bear_b, bull_s, bull_b, B=B)}
                 years = {}
                 for y in sorted({date.fromordinal(d).year for d in g.by_date}):
                     ys, yb = cut(lambda d, y=y: date.fromordinal(d).year == y)
@@ -226,8 +222,7 @@ class Study:
                     "all": summarize(g, base, B=B),
                     "point_in_time": summarize(pit_s, pit_b, B=B) if bf_s.by_date else None,
                     "backfilled": summarize(bf_s, bf_b, B=B) if bf_s.by_date else None,
-                    "bull": summarize(bull_s, bull_b, B=B // 2),
-                    "bear": summarize(bear_s, bear_b, B=B // 2),
+                    "regimes": reg,
                     "by_year": years,
                 }
             res["strategies"][s.name] = r
