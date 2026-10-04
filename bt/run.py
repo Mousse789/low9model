@@ -24,8 +24,10 @@ def _code_version_now():
     try:
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=root, capture_output=True,
                                 text=True).stdout.strip()
-        dirty = bool(subprocess.run(["git", "status", "--porcelain", "bt"], cwd=root, capture_output=True,
-                                    text=True).stdout.strip())
+        # only code and strategy specs count — reports and notes under bt/ are not code
+        status = subprocess.run(["git", "status", "--porcelain", "bt"], cwd=root, capture_output=True,
+                                text=True).stdout.splitlines()
+        dirty = any(line.rstrip().endswith((".py", ".json")) for line in status)
     except Exception:
         commit, dirty = None, None
     return {"git_commit": commit, "bt_dirty": dirty, "bt_source_sha256": h.hexdigest()[:16]}
