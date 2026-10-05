@@ -91,7 +91,7 @@ def main():
     m.add_argument("--top-n", type=int, default=1000)
     m.set_defaults(fn=cmd_sim)
     r = sub.add_parser("prereg", help="run a pre-registered evaluation (bt/preregistered/)")
-    r.add_argument("name", choices=["double9-bear", "rsi-ensembles"])
+    r.add_argument("name", choices=["double9-bear", "rsi-ensembles", "rsi-divergence"])
     r.add_argument("--id", default="latest")
     r.set_defaults(fn=cmd_prereg)
     u = sub.add_parser("audit", help="full accuracy audit; writes bt/audits/<date>.md")

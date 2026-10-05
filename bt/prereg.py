@@ -202,3 +202,96 @@ def rsi_ensembles(snap_id="latest"):
     return out
 
 REGISTERED["rsi-ensembles"] = rsi_ensembles
+
+def rsi_divergence(snap_id="latest"):
+    """Registration: bt/preregistered/2026-10-04-rsi-divergence.md"""
+    from .stats import same_day_edge_diff
+    from .strategies import resolve
+    reg = HERE / "2026-10-04-rsi-divergence.md"
+    strategies = resolve("prereg_2026-10-04_divergence")
+    pairs = {"wlow9_weekly_div": ("D1", "wlow9_no_weekly_div"), "wlow9_daily_div": ("D2", "wlow9_no_daily_div")}
+    LEVEL, PRIMARY, H = 0.975, 20, (5, 10, 20, 60)
+    snap = Snapshot(snap_id)
+    loader = Loader(snap)
+    print("  ranking all symbols by dollar volume (point-in-time, monthly) ...", flush=True)
+    ranks, pool = LiquidTopN.rank(_stream(snap, loader))
+    universes = {"ranks2001_3000": LiquidTopN.from_ranks(ranks, pool, n=1000, skip=2000), "sp500": SP500(snap),
+                 "top1000": LiquidTopN.from_ranks(ranks, pool, n=1000, skip=0)}
+    runs, diffs = {}, {}
+    for key, uni in universes.items():
+        t0 = time.time()
+        print(f"  {key}: {uni.name} ({len(uni.pool):,} symbols) ...", flush=True)
+        st = Study(snap, uni, strategies, horizons=H, cost_bps=5, start="1990-01-01", end="2026-10-02",
+                   loader=loader).run(progress=False)
+        runs[key] = st.results(level=LEVEL)
+        base = st.base_by_dir["long"]
+        diffs[key] = {c: {h: same_day_edge_diff(st.sig[c][h], base[h], st.sig[comp][h], base[h], B=2000, level=LEVEL)
+                          for h in H} for c, (_, comp) in pairs.items()}
+        print(f"    done in {time.time() - t0:.0f}s", flush=True)
+
+    def stat(key, name, h=PRIMARY):
+        return runs[key]["strategies"][name]["horizons"][h]["all"]
+
+    verdicts = {}
+    for cand, (label, comp) in pairs.items():
+        s, d = stat("ranks2001_3000", cand), diffs["ranks2001_3000"][cand][PRIMARY]
+        c1 = bool(s.get("n")) and s["edge_same_day_ci"][0] > 0
+        c2 = d["diff"] is not None and d["ci"][0] > 0
+        verdicts[cand] = ("IMPROVES THE WEEKLY LOW-9" if c1 and c2 else "EDGE BUT NO PROVEN IMPROVEMENT" if c1
+                          else "BETTER THAN WITHOUT BUT NO EDGE" if c2 else "NOT SUPPORTED")
+
+    out = {"registration": reg.name, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "snapshot": snap.id, "snapshot_fingerprint": snap.fingerprint(), "code": code_version(),
+           "verdicts": verdicts, "diffs": diffs, "runs": runs}
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    path = RESULTS / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-prereg-rsi-divergence.json"
+    path.write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+    def sd(key, name, h=PRIMARY):
+        s = stat(key, name, h)
+        return f"{pct(s.get('edge_same_day'))} {ci(s.get('edge_same_day_ci'))}" if s.get("n") else "no signals"
+
+    def dd(key, cand, h=PRIMARY):
+        d = diffs[key][cand][h]
+        return "-" if d["diff"] is None else f"{pct(d['diff'])} {ci(d['ci'])}"
+
+    def share(key, cand):
+        a, b = stat(key, cand).get("n", 0), stat(key, "wlow9").get("n", 0)
+        return f"{a:,} of {b:,} ({100 * a / b:.0f}%)" if b else "-"
+
+    cov = runs["ranks2001_3000"]["coverage_by_year"]
+    first_year = next((y for y, v in cov.items() if v), None)
+    lines = [f"# Result: {reg.stem}", "",
+             f"Run {out['created']} on snapshot {snap.id} (fingerprint {snap.fingerprint()}), code "
+             f"{out['code']['git_commit']} (bt source {out['code']['bt_source_sha256']}). Registration: "
+             f"[{reg.name}]({reg.name}). Full numbers: `data/bt/results/{path.name}`.", "",
+             f"## Verdicts (liquidity ranks 2,001-3,000, 20-day same-day edge, 97.5% intervals, percentage points)", "",
+             "| | Candidate | Edge with divergence (C1) | With minus without (C2) | Weekly low-9s with the divergence | Win rate with / without / random | Verdict |",
+             "|---|---|---|---|---|---|---|"]
+    for cand, (label, comp) in pairs.items():
+        s, c = stat("ranks2001_3000", cand), stat("ranks2001_3000", comp)
+        wr = (f"{pct(s['win_rate'])}% / {pct(c['win_rate'])}% / {pct(s['base_rate'])}%" if s.get("n") and c.get("n") else "-")
+        lines.append(f"| {label} | `{cand}` | {sd('ranks2001_3000', cand)} | {dd('ranks2001_3000', cand)} | "
+                     f"{share('ranks2001_3000', cand)} | {wr} | **{verdicts[cand]}** |")
+    b = stat("ranks2001_3000", "wlow9")
+    lines += [f"| base | `wlow9` | {sd('ranks2001_3000', 'wlow9')} | - | - | "
+              f"{pct(b.get('win_rate'))}% vs {pct(b.get('base_rate'))}% random (n={b.get('n', 0):,}) | baseline |", "",
+              f"The ranks 2,001-3,000 band has members from {first_year} (fewer than 2,000 stocks with data before then).", ""]
+    for key, title in (("ranks2001_3000", "Ranks 2,001-3,000 (verdict universe)"), ("sp500", "S&P 500 (descriptive)"),
+                       ("top1000", "Top 1,000 liquid (descriptive)")):
+        lines += [f"## {title}: same-day edge by horizon", "", "| Strategy | 5d | 10d | 20d | 60d |", "|---|---|---|---|---|"]
+        for st_ in strategies:
+            lines.append(f"| `{st_.name}` | " + " | ".join(sd(key, st_.name, h) for h in H) + " |")
+        for cand, (label, comp) in pairs.items():
+            lines.append(f"| {label} with minus without | " + " | ".join(dd(key, cand, h) for h in H) + " |")
+        lines.append("")
+    addendum = HERE / f"{reg.stem}.RESULT.md"
+    addendum.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n  VERDICTS")
+    for cand, (label, comp) in pairs.items():
+        print(f"    {label} {cand:18s} edge {sd('ranks2001_3000', cand):22s} with-minus-without "
+              f"{dd('ranks2001_3000', cand):22s} {verdicts[cand]}")
+    print(f"\n  wrote {path}\n  wrote {addendum}")
+    return out
+
+REGISTERED["rsi-divergence"] = rsi_divergence
