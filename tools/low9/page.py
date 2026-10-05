@@ -205,7 +205,11 @@ BT_ROWS = [("low", "Low 9 — did price go up? (measured as a buy)",
             [("double_low9", "★★ Double 9 — daily + weekly"), ("weekly_low9", "Weekly 9"), ("daily_low9", "Daily 9")]),
            ("high", "High 9 — did price go down? (measured as a short)",
             [("double_high9", "★★ Double 9 — daily + weekly"), ("weekly_high9", "Weekly 9"), ("daily_high9", "Daily 9")])]
-BT_UNIVERSES = [("liquid-top-n", "Top 1,000 liquid"), ("sp500-pit", "S&P 500")]
+BT_UNIVERSES = [("cap1b-now", "Over $1B"), ("liquid-top-n", "Top 1,000 liquid"), ("sp500-pit", "S&P 500")]
+
+def _main_universe(study):
+    have = {s["universe"] for s in study["studies"]}
+    return "cap1b-now" if "cap1b-now" in have else "sp500-pit"
 
 def _bt_stat(study, universe, name, h):
     for s in study["studies"]:
@@ -254,7 +258,8 @@ def bt_perf_table(study):
     return (f'<div class="bt-seg"><div class="seg" id="bt-useg" role="group">{seg}</div></div>'
             + "".join(tables) + note)
 
-def bt_parts(study, universe="sp500-pit", h=60):
+def bt_parts(study, universe=None, h=60):
+    universe = universe or _main_universe(study)
     parts = []
     for name, label in (("double_low9", "double 9"), ("daily_low9", "daily")):
         a = _bt_stat(study, universe, name, h)
@@ -266,11 +271,12 @@ def bt_headline(study):
     parts = bt_parts(study)
     if not parts:
         return '<b class="hl">Backtest</b>'
+    where = "companies over $1B" if _main_universe(study) == "cap1b-now" else "S&amp;P 500"
     return (f'<b class="hl">Low 9 over 3 months</b> <span class="hl2">— ' + " · ".join(parts)
-            + " (S&amp;P 500, 1990 → now)</span>")
+            + f" ({where}, 1990 → now)</span>")
 
 def bt_high_caveat(study):
-    a = _bt_stat(study, "sp500-pit", "daily_high9", 60)
+    a = _bt_stat(study, _main_universe(study), "daily_high9", 60)
     if not a:
         return ""
     return (f'<span class="caveat">as a short over 3 months: {100 * a["win_rate"]:.1f}% win vs '

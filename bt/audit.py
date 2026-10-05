@@ -582,7 +582,7 @@ class Audit:
         perf_ok = bool(cells)
         expected_cells = 0
         for s in study["studies"]:
-            if s["universe"] not in ("sp500-pit", "liquid-top-n"):
+            if s["universe"] not in ("cap1b-now", "sp500-pit", "liquid-top-n"):
                 continue
             block = re.search(rf'<div class="bt-u" data-u="{s["universe"]}".*?</table>', page, re.S).group(0)
             shown = re.findall(r'<td class="pv [a-z]+" title="[^"]*">([\d.]+)%', block)

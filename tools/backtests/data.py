@@ -21,13 +21,21 @@ def _read(p):
         return json.load(f)
 
 def latest_study():
-    """Newest signal study, preferring one that covers both low-9 and high-9."""
+    """Newest full-history signal study (period starting 1990, no holdout), preferring one that
+    covers both low-9 and high-9 and the most universes. Sub-period studies are analyses, not
+    the headline."""
     for tag in ("td9-", "low9-"):
+        best = None
         for p in _files(tag):
             d = _read(p)
-            if d.get("studies"):
-                d["_file"] = p.name
-                return d
+            st = d.get("studies") or []
+            if not st or any(s["period"][0] != "1990-01-01" or s.get("holdout_from") for s in st):
+                continue
+            if best is None or len(st) > len(best["studies"]):
+                best, best_name = d, p.name
+        if best:
+            best["_file"] = best_name
+            return best
     return None
 
 def latest_sims():

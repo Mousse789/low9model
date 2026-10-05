@@ -18,7 +18,7 @@ META = dict(
 )
 
 HERE = Path(__file__).resolve().parent
-UNIVERSE_LABEL = {"sp500-pit": "S&P 500", "liquid-top-n": "Top 1,000 liquid",
+UNIVERSE_LABEL = {"cap1b-now": "Over $1B", "sp500-pit": "S&P 500", "liquid-top-n": "Top 1,000 liquid",
                   "liquid-ranks-1001-2000": "Ranks 1,001–2,000"}
 REGIME_LABEL = {"sma200": "Below 200-day avg", "sma100": "Below 100-day avg",
                 "sma250": "Below 250-day avg", "dd10": "10% off 1-year high"}
@@ -36,19 +36,27 @@ def _row(study, universe, name, h):
             return s["strategies"][name]["horizons"].get(str(h), {}).get("all")
     return None
 
+def _main_universe(study):
+    """The universe headline numbers come from: over-$1B when the study has it."""
+    have = {s["universe"] for s in study["studies"]}
+    return "cap1b-now" if "cap1b-now" in have else "sp500-pit"
+
+MAIN_NOTE = {"cap1b-now": "companies over $1B today", "sp500-pit": "S&P 500, point-in-time"}
+
 def _pts(x):
     return "–" if x is None else f"{100 * x:+.1f}"
 
 def summary(data):
     st, pr = data["study"], data["prereg"]
-    dbl, day = _row(st, "sp500-pit", "double_low9", 60), _row(st, "sp500-pit", "daily_low9", 60)
+    u = _main_universe(st)
+    dbl, day = _row(st, u, "double_low9", 60), _row(st, u, "daily_low9", 60)
     kpis = [("Double 9 · 60-day edge", f"{_pts(dbl and dbl['edge'])} pts", "acc"),
             ("Daily low-9 · 60-day edge", f"{_pts(day and day['edge'])} pts", "")]
     if pr:
         kpis.append(("Bear-market rule", "supported" if pr["verdict"] == "SUPPORTED" else "not supported",
                      "pos" if pr["verdict"] == "SUPPORTED" else "neg"))
     return dict(kpis=kpis, asof=st["created"], foot=f"snapshot {st['snapshot']}",
-                note="Edge = win rate minus random entry on the same stocks and days (S&P 500, point-in-time).")
+                note=f"Edge = win rate minus random entry on the same stocks and days ({MAIN_NOTE[u]}).")
 
 def _seg(key, target, options, current):
     btns = "".join(f'<button data-v="{v}" class="{"on" if v == current else ""}" '
@@ -225,7 +233,7 @@ Results: <code>data/bt/results/{ui.esc(study["_file"])}</code> · snapshot {ui.e
 def render(data):
     st = data["study"]
     signals = D.compact_signals(st)
-    universes = [u for u in ("sp500-pit", "liquid-top-n") if u in signals]
+    universes = [u for u in ("cap1b-now", "sp500-pit", "liquid-top-n") if u in signals]
     pre_html, pre_data = _prereg_block(data["prereg"])
     rsi_html, rsi_data = _rsi_block(data.get("rsi"))
     payload = {"signals": signals, "defaultH": "20", "defaultU": universes[0] if universes else None,
@@ -233,12 +241,13 @@ def render(data):
     hseg = _seg("h", "signals", [("5", "5 days"), ("10", "10 days"), ("20", "20 days"), ("60", "60 days")], "20")
     useg = _seg("u", "signals", [(u, UNIVERSE_LABEL[u]) for u in universes], universes[0] if universes else "")
     mseg = _seg("m", "signals", [("edge", "vs random entry"), ("sd", "vs same day")], "edge")
-    dbl = _row(st, "sp500-pit", "double_low9", 60)
-    day = _row(st, "sp500-pit", "daily_low9", 60)
+    mu = _main_universe(st)
+    dbl = _row(st, mu, "double_low9", 60)
+    day = _row(st, mu, "daily_low9", 60)
     tiles = ui.tiles([
         ("Double 9 · 60-day edge", f"{_pts(dbl and dbl['edge'])} pts", "acc", True),
         ("Daily low-9 · 60-day edge", f"{_pts(day and day['edge'])} pts", "mut"),
-        ("Signals measured · S&P 500", f"{sum(r['n'] for r in signals.get('sp500-pit', {}).get('60', [])):,}", ""),
+        (f"Signals measured · {UNIVERSE_LABEL[mu]}", f"{sum(r['n'] for r in signals.get(mu, {}).get('60', [])):,}", ""),
         ("Bear-market rule", ("supported" if data["prereg"]["verdict"] == "SUPPORTED" else "not supported")
          if data["prereg"] else "not run", ("pos" if data["prereg"] and data["prereg"]["verdict"] == "SUPPORTED" else "neg")
          if data["prereg"] else "mut"),
