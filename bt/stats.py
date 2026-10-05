@@ -53,7 +53,7 @@ def _same_day_arrays(signals, base):
         K.append(k); W.append(w); E.append(k * w_d / n_d)
     return K, W, E
 
-def same_day_edge_diff(sig_a, base_a, sig_b, base_b, B=2000, seed=11):
+def same_day_edge_diff(sig_a, base_a, sig_b, base_b, B=2000, seed=11, level=0.95):
     """Same-day edge of set A minus that of set B (e.g. bear days minus bull days), with a
     bootstrap interval that resamples each set's dates independently."""
     A, Bs = _same_day_arrays(sig_a, base_a), _same_day_arrays(sig_b, base_b)
@@ -69,7 +69,8 @@ def same_day_edge_diff(sig_a, base_a, sig_b, base_b, B=2000, seed=11):
     point = edge(A, ia) - edge(Bs, ib)
     rng = random.Random(seed)
     boots = sorted(edge(A, rng.choices(ia, k=len(ia))) - edge(Bs, rng.choices(ib, k=len(ib))) for _ in range(B))
-    return {"diff": point, "ci": (percentile(boots, .025), percentile(boots, .975)),
+    tail = (1 - level) / 2
+    return {"diff": point, "ci": (percentile(boots, tail), percentile(boots, 1 - tail)), "level": level,
             "p_le_0": sum(1 for v in boots if v <= 0) / B}
 
 def summarize(signals, base, B=2000, seed=7, level=0.95):

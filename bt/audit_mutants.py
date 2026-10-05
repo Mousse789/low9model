@@ -27,4 +27,8 @@ MUTANTS = [
     ("ensemble window off by one", "bt/ensemble.py", "recent = st[\"since\"][j] is not None and st[\"since\"][j] < self.within", "recent = st[\"since\"][j] is not None and st[\"since\"][j] <= self.within"),
     ("ensemble anchor ignored", "bt/ensemble.py", "now_anchor = st[\"since\"][j] == 0", "now_anchor = True"),
     ("ensemble fires every bar while true", "bt/ensemble.py", "fired = on and not st[\"was\"]", "fired = on"),
+    ("divergence swing low used before it is confirmed", "bt/ensemble.py", "if lp < min(before) and lp <= min(after) and self._at(self.rsis, p) is not None:", "if lp < min(before) and self._at(self.rsis, p) is not None:"),
+    ("divergence RSI comparison reversed", "bt/ensemble.py", "div = low < pl and r_now > pr", "div = low < pl and r_now < pr"),
+    ("weekly divergence evaluated mid-week", "bt/ensemble.py", "return False                   # weekly divergence exists only on a finished week", "pass"),
+    ("negation does nothing", "bt/ensemble.py", "        return not self.inner.update(st, bar)", "        return self.inner.update(st, bar)"),
 ]

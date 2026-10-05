@@ -24,6 +24,8 @@ Ensembles are built from plain specs so new ones need no code:
 
 Adding an indicator = one Component subclass registered in COMPONENTS.
 """
+from collections import deque
+
 from .signals import RSI, SMA, TDSetup, WeeklyTDSetup
 
 class Component:
@@ -140,15 +142,129 @@ class CloseBelowSMA(Component):
         m = st.update(bar.close)
         return m is not None and bar.close < m
 
+class WeeklyTDSetupComplete(Component):
+    """A finished week completes the weekly TD setup: on the week's last bar the committed
+    weekly count reaches `count` (same rule as the WeeklyLow9 strategy)."""
+    type = "weekly_td_setup"
+
+    def __init__(self, id=None, side="buy", count=9):
+        super().__init__(id, side=side, count=count)
+        self.side, self.count = side, count
+
+    def new_state(self):
+        return WeeklyTDSetup(self.side)
+
+    def update(self, st, bar):
+        before = st.weekly
+        after = st.update(bar.close, bar.week_end)
+        return bool(bar.week_end) and after == self.count and before != self.count
+
+class _DivergenceSeries:
+    """Bullish RSI divergence on one series of bars, detected only when it is knowable.
+
+    swing low   bar p whose low is below each of the `pivot` bars before it and at or below
+                each of the `pivot` bars after it — confirmed `pivot` bars later, never earlier
+    divergence  at the current bar t: low[t] is the lowest of the last pivot+1 bars (a fresh
+                low), the most recent confirmed swing low p with min_sep <= t-p <= max_sep has
+                low[t] < low[p] (price lower low) and RSI[t] > RSI[p] (RSI higher low)
+    """
+    __slots__ = ("rsi", "pivot", "min_sep", "max_sep", "lows", "rsis", "t", "pivots", "since", "window")
+
+    def __init__(self, n, pivot, min_sep, max_sep, window):
+        self.rsi = RSI(n)
+        self.pivot, self.min_sep, self.max_sep, self.window = pivot, min_sep, max_sep, window
+        keep = max_sep + 2 * pivot + 2
+        self.lows, self.rsis = deque(maxlen=keep), deque(maxlen=keep)
+        self.t = -1
+        self.pivots = deque()               # (bar index, low, rsi) of confirmed swing lows, oldest first
+        self.since = None                   # bars since the last divergence
+
+    def _at(self, buf, i):
+        """Value at absolute bar index i (must still be buffered)."""
+        return buf[len(buf) - 1 - (self.t - i)]
+
+    def update(self, low, close):
+        self.t += 1
+        self.lows.append(low)
+        self.rsis.append(self.rsi.update(close))
+        t, k = self.t, self.pivot
+        # confirm the bar k back as a swing low, now that k bars after it exist
+        p = t - k
+        if p - k >= 0:
+            lp = self._at(self.lows, p)
+            before = [self._at(self.lows, j) for j in range(p - k, p)]
+            after = [self._at(self.lows, j) for j in range(p + 1, t + 1)]
+            if lp < min(before) and lp <= min(after) and self._at(self.rsis, p) is not None:
+                self.pivots.append((p, lp, self._at(self.rsis, p)))
+        while self.pivots and t - self.pivots[0][0] > self.max_sep:
+            self.pivots.popleft()
+        div = False
+        r_now = self.rsis[-1]
+        if r_now is not None and t >= k and low <= min(self._at(self.lows, j) for j in range(t - k, t)):
+            for pi, pl, pr in reversed(self.pivots):
+                if t - pi < self.min_sep:
+                    continue
+                div = low < pl and r_now > pr      # the most recent eligible swing low decides
+                break
+        if div:
+            self.since = 0
+        elif self.since is not None:
+            self.since += 1
+        return self.since is not None and self.since < self.window
+
+class RSIBullishDivergence(Component):
+    """Bullish RSI divergence on daily or weekly bars (see _DivergenceSeries). `window` (in bars
+    of that timeframe) keeps it true for that many bars after the divergence bar. Weekly bars are
+    finished weeks: the week's lowest low and last close, evaluated on its last trading day."""
+    type = "rsi_bull_divergence"
+
+    def __init__(self, id=None, timeframe="daily", n=14, pivot=2, min_sep=5, max_sep=60, window=1):
+        if timeframe not in ("daily", "weekly"):
+            raise ValueError("timeframe must be 'daily' or 'weekly'")
+        super().__init__(id, timeframe=timeframe, n=n, pivot=pivot, min_sep=min_sep, max_sep=max_sep, window=window)
+        self.timeframe, self.n, self.pivot = timeframe, n, pivot
+        self.min_sep, self.max_sep, self.window = min_sep, max_sep, window
+
+    def new_state(self):
+        return {"s": _DivergenceSeries(self.n, self.pivot, self.min_sep, self.max_sep, self.window),
+                "wlow": None, "last": False}
+
+    def update(self, st, bar):
+        if self.timeframe == "daily":
+            return st["s"].update(bar.low, bar.close)
+        st["wlow"] = bar.low if st["wlow"] is None else min(st["wlow"], bar.low)
+        if not bar.week_end:
+            return False                   # weekly divergence exists only on a finished week
+        res = st["s"].update(st["wlow"], bar.close)
+        st["wlow"] = None
+        return res
+
+class Not(Component):
+    """True when the wrapped component is false (spec: "not": true)."""
+
+    def __init__(self, inner):
+        self.inner, self.id, self.type, self.params = inner, inner.id, f"not_{inner.type}", inner.params
+
+    def describe(self):
+        return f"NOT {self.inner.describe()}"
+
+    def new_state(self):
+        return self.inner.new_state()
+
+    def update(self, st, bar):
+        return not self.inner.update(st, bar)
+
 COMPONENTS = {c.type: c for c in (TDSetupComplete, TDSetupAtLeast, WeeklyTDAtLeast, RSIBelow, RSIAbove,
-                                  CloseAboveSMA, CloseBelowSMA)}
+                                  CloseAboveSMA, CloseBelowSMA, WeeklyTDSetupComplete, RSIBullishDivergence)}
 
 def component(spec):
     spec = dict(spec)
     kind = spec.pop("type")
+    negate = spec.pop("not", False)
     if kind not in COMPONENTS:
         raise ValueError(f"unknown component type {kind!r}; known: {', '.join(sorted(COMPONENTS))}")
-    return COMPONENTS[kind](**spec)
+    c = COMPONENTS[kind](**spec)
+    return Not(c) if negate else c
 
 class Ensemble:
     """A bt strategy made of components. See the module docstring for the rules."""
