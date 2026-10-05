@@ -12,7 +12,7 @@ from .bars import Loader
 from .snapshot import Snapshot, BENCHMARKS
 from .strategies import resolve
 from .study import Study
-from .universe import SP500, LiquidTopN
+from .universe import SP500, LiquidTopN, CapNow
 
 RESULTS = Path(__file__).resolve().parent.parent / "data" / "bt" / "results"
 
@@ -42,6 +42,8 @@ def code_version():
 def build_universe(kind, snap, loader, top_n=1000):
     if kind == "sp500":
         return SP500(snap)
+    if kind == "cap1b":
+        return CapNow(snap, min_cap=1e9)
     skip = set(BENCHMARKS)
     def stream():
         syms = [s for s in snap.symbols("ok") if s not in skip]
@@ -80,7 +82,7 @@ def study_cli(a):
     strategies = resolve(a.strategy)
     snap = Snapshot(a.id)
     loader = Loader(snap)
-    kinds = ["sp500", "liquid"] if a.universe == "both" else [a.universe]
+    kinds = {"both": ["sp500", "liquid"], "all": ["cap1b", "sp500", "liquid"]}.get(a.universe, [a.universe])
     out = {"created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "snapshot": snap.id, "snapshot_fingerprint": snap.fingerprint(), "code": code_version(),
            "strategy_set": a.strategy, "studies": []}

@@ -179,3 +179,62 @@ class LiquidTopN:
         return (f"{band} by trailing 63-day average dollar volume, re-ranked monthly from data "
                 f"available at each month end; ranked among {getattr(self, 'ranked_among', len(self.pool)):,} "
                 f"symbols with data (survivors only with free data); {len(self.pool):,} were ever members.")
+
+# closed-end funds trade like stocks (Yahoo calls them EQUITY) but are not operating companies
+CEF_NAME = re.compile(r"\bfund\b|\bincome (strategies )?trust\b|\bmuni|tax-managed|closed[- ]end", re.I)
+CEF_SPONSOR = re.compile(r"^(the )?(blackrock|eaton vance|nuveen|pimco|gabelli|cohen & steers|royce|kayne anderson|"
+                         r"doubleline|adams|tekla|calamos|virtus|western asset|abrdn|allspring|liberty all-star|"
+                         r"tri-continental|general american)\b", re.I)
+
+def current_market_caps(snapshot):
+    """{symbol: (market cap, name)} for common stocks in the snapshot's NASDAQ/NYSE listing
+    files (market caps as of the listing download)."""
+    out = {}
+    for name in ("nasdaq", "nyse"):
+        p = snapshot.dir / "universe" / f"listing_{name}.json"
+        if not p.exists():
+            continue
+        for r in json.loads(p.read_text(encoding="utf-8")):
+            sym, nm = (r.get("symbol") or "").strip(), r.get("name") or ""
+            if not SAFE_SYMBOL.fullmatch(sym) or NOT_COMMON.search(nm):
+                continue
+            try:
+                cap = float(str(r.get("marketCap") or "0").replace(",", "").replace("$", "") or 0)
+            except ValueError:
+                continue
+            if cap > out.get(sym, (0,))[0]:
+                out[sym] = (cap, nm)
+    return out
+
+class CapNow:
+    """Every company worth at least `min_cap` TODAY (snapshot listing date), tested over its
+    whole price history. Chosen for simplicity to drop obscure names; because membership uses
+    today's size, it favours companies that grew or survived (results lean optimistic)."""
+    name = "cap1b-now"
+
+    def __init__(self, snapshot, min_cap=1e9):
+        self.min_cap = min_cap
+        caps = current_market_caps(snapshot)
+        self.funds_excluded = sorted(s for s, (c, nm) in caps.items()
+                                     if c >= min_cap and (CEF_NAME.search(nm) or (CEF_SPONSOR.search(nm) and re.search(r"\btrust\b", nm, re.I))))
+        fund = set(self.funds_excluded)
+        self.pool = sorted(s for s, (c, _) in caps.items() if c >= min_cap and s not in fund)
+        self._members = frozenset(self.pool)
+        self.as_of = snapshot.manifest.get("universe_fetched", "")[:10]
+
+    def mask(self, sym, days):
+        return [sym in self._members] * len(days)
+
+    def members(self, day):
+        return self._members
+
+    def is_member(self, sym, day):
+        return sym in self._members
+
+    def backfilled(self, day):
+        return False
+
+    def describe(self):
+        return (f"{len(self.pool):,} companies with market cap of at least ${self.min_cap / 1e9:g}B as of {self.as_of} "
+                f"(common stocks; {len(self.funds_excluded)} closed-end funds excluded), each tested over its full "
+                f"history. Uses TODAY's size, so it favours companies that grew or survived — results lean optimistic.")

@@ -2,7 +2,7 @@
 
     python -m bt fetch [--id ID] [--only sp500|all] [--workers 8]   build/resume a snapshot
     python -m bt check [--id ID]                                    validate every symbol, write report
-    python -m bt study low9|high9|td9 [--universe sp500|liquid|both] run a signal study
+    python -m bt study low9|high9|td9|<spec> [--universe cap1b|sp500|liquid|all]   run a signal study
     python -m bt sim low9 [--signal daily] [--slots 10] [--hold 10]  simulate a portfolio through the ledger
     python -m bt prereg double9-bear                                run a pre-registered evaluation
     python -m bt audit [--mutations] [--offline]                    full accuracy audit -> bt/audits/
@@ -69,7 +69,8 @@ def main():
     s = sub.add_parser("study", help="run a signal study")
     s.add_argument("strategy")
     s.add_argument("--id", default="latest", help="snapshot id")
-    s.add_argument("--universe", choices=["sp500", "liquid", "both"], default="both")
+    s.add_argument("--universe", choices=["cap1b", "sp500", "liquid", "both", "all"], default="cap1b",
+                   help="cap1b = every company over $1B market cap today (default); all = cap1b + sp500 + liquid")
     s.add_argument("--start", default="1990-01-01")
     s.add_argument("--end", default=None)
     s.add_argument("--holdout-from", default=None, help="exclude dates on/after this (YYYY-MM-DD)")
@@ -80,7 +81,7 @@ def main():
     m.add_argument("strategy", choices=["low9"])
     m.add_argument("--signal", choices=["daily", "weekly", "double"], default="daily")
     m.add_argument("--id", default="latest")
-    m.add_argument("--universe", choices=["sp500", "liquid"], default="sp500")
+    m.add_argument("--universe", choices=["cap1b", "sp500", "liquid"], default="cap1b")
     m.add_argument("--slots", type=int, default=10)
     m.add_argument("--hold", type=int, default=10, help="holding period in bars (>= 2)")
     m.add_argument("--stop", choices=["none", "setup_low"], default="none")

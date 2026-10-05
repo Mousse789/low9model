@@ -54,3 +54,26 @@ class LiquidTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CapNowTest(unittest.TestCase):
+    def test_today_market_cap_filter_excludes_small_names_and_funds(self):
+        import json
+        from bt.universe import CapNow
+        snap = FakeSnap(HISTORY)
+        listing = [
+            {"symbol": "BIG", "name": "Big Industries Inc. Common Stock", "marketCap": "5000000000.00"},
+            {"symbol": "EDGE", "name": "Edge Corp", "marketCap": "1000000000"},
+            {"symbol": "TINY", "name": "Tiny Co", "marketCap": "999999999"},
+            {"symbol": "CEF", "name": "BlackRock Example Income Trust", "marketCap": "2000000000"},
+            {"symbol": "MUN", "name": "Nuveen Muni Value Fund", "marketCap": "3000000000"},
+            {"symbol": "REIT", "name": "Federal Realty Investment Trust", "marketCap": "8000000000"},
+            {"symbol": "BIGW", "name": "Big Industries Warrants", "marketCap": "9000000000"},
+            {"symbol": "NA", "name": "No Cap Corp", "marketCap": ""},
+        ]
+        (snap.dir / "universe" / "listing_nasdaq.json").write_text(json.dumps(listing), encoding="utf-8")
+        snap.manifest = {"universe_fetched": "2026-10-03T00:00:00+00:00"}
+        u = CapNow(snap)
+        self.assertEqual(u.pool, ["BIG", "EDGE", "REIT"])               # REIT "Trust" kept; fund trusts dropped
+        self.assertEqual(u.funds_excluded, ["CEF", "MUN"])
+        self.assertEqual(u.mask("BIG", [1, 2, 3]), [True, True, True])  # whole history
+        self.assertEqual(u.mask("TINY", [1, 2]), [False, False])
