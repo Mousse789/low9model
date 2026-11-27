@@ -7,6 +7,12 @@ light/dark theme and one set of components. Tools so far:
 - **Low-9 / High-9** (Signals): a TD Sequential scanner (九转序列), daily and weekly.
 - **Backtests** (Research): results from the `bt` framework, which tests every signal from
   1990 to now against random entry, with pre-registered hypothesis tests.
+- **AI Trade** (Macro): is the AI trade healthy or in danger? CoreWeave credit stress (CDS and a
+  stock-implied default probability, liquidity vs maturities from its 10-Q), Anthropic's revenue
+  trend (from its IPO prospectus), and wider gauges: semis, capex, Nvidia, credit spreads.
+  Refresh with `python desk.py run ai`; hand-entered filing numbers live in
+  `tools/ai/sources.json`, each with its source link. SEC EDGAR requires a contact in
+  requests: put `{"sec_user_agent": "name email"}` in `local.json` (git-ignored).
 
 Standard library only: no web framework and no build tooling. Each page is a single
 self-contained HTML file, so the `site/` folder works opened from disk, emailed, or

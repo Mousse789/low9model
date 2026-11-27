@@ -1,0 +1,88 @@
+/* AI Trade — tool styles (tokens and shared components come from kit/assets/base.css). */
+.ai .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.ai .grid2>.panel{margin-bottom:12px}
+.ai .explain,.ai .note-s{color:var(--ink2);font-size:12.5px;line-height:1.6;margin:0;padding:10px 16px 14px}
+.ai .note-s{color:var(--muted);font-size:12px;padding-top:0}
+.ai a{color:var(--ink)}
+
+/* status badge */
+.st{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.3px;border-radius:6px;padding:2px 8px;
+  color:var(--tone);border:1px solid currentColor;white-space:nowrap;text-transform:uppercase}
+
+/* scorecard */
+.score td{vertical-align:top}
+.score .grp td{font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;font-weight:650;color:var(--muted);
+  padding-top:16px;border-top:1px solid var(--line2)}
+.score tr.grp:first-of-type td{border-top:0}
+.score .sn b{display:block;font-weight:600;font-size:13.5px}
+.score .sn small,.score .sr small{display:block;color:var(--ink2);font-size:12px;line-height:1.5;margin-top:2px}
+.score .sr small{color:var(--muted)}
+.score .sr .src{margin-top:4px}
+.score .sv{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;white-space:nowrap}
+.score .ss{width:84px}
+.score tr.s-danger td.sv{color:var(--neg)} .score tr.s-watch td.sv{color:var(--warn)} .score tr.s-ok td.sv{color:var(--pos)}
+.score .stale{display:block;margin-top:6px;font-size:11.5px;color:var(--warn)}
+
+/* default probability cards */
+.pds{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 16px 4px}
+.pd{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:linear-gradient(180deg,var(--acc-1),transparent 80%)}
+.pd .pv{font-size:30px;font-weight:700;letter-spacing:-.6px;color:var(--neg)}
+.pd .pl{font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.4}
+.pd .pf{font-size:11.5px;color:var(--muted);margin-top:6px}
+
+.facts td{font-size:12.5px;vertical-align:top}
+.facts td:first-child{color:var(--muted);white-space:nowrap;width:1%;padding-right:10px}
+.steps td,.capex td{white-space:nowrap}
+.capex tr.tot td{border-top:1px solid var(--line2)}
+.verdict-row{display:flex;gap:12px;align-items:flex-start;padding:4px 16px 14px;font-size:13px;color:var(--ink2);line-height:1.55}
+.verdict-row .st{margin-top:2px}
+.alert{background:var(--surface);border:1px solid var(--warn);border-radius:var(--r);padding:12px 16px;margin:4px 0 12px;
+  font-size:13px;color:var(--ink2)}
+.ai .note-b{color:var(--ink2);font-size:12.5px;line-height:1.7;padding-bottom:14px}
+.ai .note-b b{color:var(--ink)}
+
+/* charts */
+.chart{padding:8px 10px 4px;min-height:230px}
+.chart.tall{min-height:280px} .chart.short{min-height:170px}
+.chart svg{display:block;overflow:visible}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .base{stroke:var(--line2);stroke-width:1}
+.chart .ax{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.chart .reflbl{fill:var(--muted);font-size:10.5px}
+.chart .ref{stroke:var(--tone);stroke-width:1;stroke-dasharray:4 4;opacity:.8}
+.chart .ln{fill:none;stroke:var(--tone);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .ln.dash{stroke-dasharray:5 4}
+.chart .dot .solid{fill:var(--tone);stroke:var(--surface);stroke-width:2}
+.chart .dot .hollow{fill:var(--surface);stroke:var(--tone);stroke-width:2}
+.chart .dot .hit,.chart .bar .hit{fill:transparent}
+.chart .dot:hover .solid,.chart .dot:hover .hollow{stroke-width:3}
+.chart .dlbl{fill:var(--ink2);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.chart .bar .fill{fill:var(--tone);opacity:.85}
+.chart .bar:hover .fill{opacity:1}
+.chart .bar:hover .hit{fill:var(--hover)}
+.chart .bval{fill:var(--ink2);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.chart .blbl{fill:var(--ink2);font-size:11.5px;font-weight:600}
+.chart .under{fill:var(--muted);font-size:10.5px;font-variant-numeric:tabular-nums}
+.chart .hover{fill:transparent}
+.chart .cross{stroke:var(--line2);stroke-width:1}
+.chart .mk{fill:var(--tone);stroke:var(--surface);stroke-width:2}
+#ai-tip{position:fixed;z-index:50;display:none;max-width:300px;background:var(--surface);color:var(--ink);
+  border:1px solid var(--line2);border-radius:9px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--shadow);
+  pointer-events:none}
+#ai-tip .sw{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--tone);margin-right:6px}
+
+@media (max-width:820px){
+  .ai .grid2{grid-template-columns:1fr}
+  .pds{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .score,.score tbody,.score tr,.score td{display:block}
+  .score tr:first-child{display:none!important}
+  .score tr:not(.grp){display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 14px;border-top:1px solid var(--line)}
+  .score td{border:0!important;padding:0!important}
+  .score .grp td{padding:14px 14px 6px!important}
+  .score .sn{grid-column:1 / -1}
+  .score .sv{text-align:left;align-self:center}
+  .score .ss{width:auto;justify-self:end;align-self:center}
+  .score .sr{grid-column:1 / -1}
+}

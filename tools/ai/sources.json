@@ -1,0 +1,86 @@
+{
+  "_about": "Hand-curated data for the AI Trade page. Every number has a source URL and a 'kind': filing (SEC document), company (the company's own announcement), press (a news report). Update by adding entries; never edit a number without changing its source. Amounts: billions of USD unless the key says _m (millions).",
+
+  "anthropic": {
+    "ticker": "ANT",
+    "ipo": {"date": "2026-11-19", "price": 83.0, "exchange": "Nasdaq",
+            "url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm", "kind": "filing"},
+    "run_rate_definition": "Annualizes consumption-based fees for a trailing 28-day period and subscription-based fees for a single month (final prospectus, Nov 19, 2026). The company notes usage is seasonally lower around summer and winter holidays.",
+    "run_rate_b": [
+      {"date": "2025-01-01", "value": 1.0, "precision": "approximate — 'at the beginning of 2025'", "kind": "company",
+       "quote": "run-rate revenue had grown to approximately $1 billion", "url": "https://www.anthropic.com/news/anthropic-raises-series-f-at-usd183b-post-money-valuation"},
+      {"date": "2025-08-15", "value": 5.0, "precision": "month only — 'by August 2025'; plotted mid-month", "kind": "company",
+       "quote": "By August 2025 ... our run-rate revenue reached over $5 billion", "url": "https://www.anthropic.com/news/anthropic-raises-series-f-at-usd183b-post-money-valuation"},
+      {"date": "2026-02-12", "value": 14.0, "precision": "announcement date ('Today')", "kind": "company",
+       "quote": "Today, our run-rate revenue is $14 billion", "url": "https://www.anthropic.com/news/anthropic-raises-30-billion-series-g-funding-380-billion-post-money-valuation"},
+      {"date": "2026-04-06", "value": 30.0, "precision": "report date (Bloomberg, Apr 6, 2026)", "kind": "press",
+       "quote": "Anthropic has crossed a $30 billion annualized revenue run rate", "url": "https://venturebeat.com/technology/anthropic-says-it-hit-a-30-billion-revenue-run-rate-after-crazy-80x-growth"},
+      {"date": "2026-05-15", "value": 47.0, "precision": "'earlier this month' in a May 28 announcement; plotted mid-month", "kind": "company",
+       "quote": "our run-rate revenue crossed $47 billion earlier this month", "url": "https://www.anthropic.com/news/series-h"},
+      {"date": "2026-07-31", "value": 65.0, "precision": "end of July (update to investors)", "kind": "press",
+       "quote": "Anthropic's annualized revenue run rate hit $65 billion at the end of July, CNBC confirmed", "url": "https://www.cnbc.com/2026/08/17/anthropic-says-annualized-revenue-climbed-to-65-billion-in-july.html"},
+      {"date": "2026-09-30", "value": 71.0, "precision": "derived: $81B on Oct 31 'up $10 billion from September 30'", "kind": "filing",
+       "quote": "Run-Rate Revenue was approximately $81 billion as of October 31, 2026, up $10 billion from September 30, 2026", "url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"},
+      {"date": "2026-10-31", "value": 81.0, "precision": "as of Oct 31, 2026", "kind": "filing",
+       "quote": "Run-Rate Revenue was approximately $81 billion as of October 31, 2026", "url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"}
+    ],
+    "quarters": {
+      "source": {"kind": "filing", "url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm",
+                 "note": "Quarterly Consolidated Statements of Operations (unaudited), final prospectus pp. 164-165"},
+      "labels": ["Q1 2025", "Q2 2025", "Q3 2025", "Q4 2025", "Q1 2026", "Q2 2026", "Q3 2026"],
+      "ends": ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"],
+      "revenue_m": [376, 787, 1382, 2040, 4731, 11555, 16956],
+      "compute_m": [944, 1390, 2047, 2945, 3387, 5558, 9863],
+      "operating_income_m": [-935, -1200, -3089, -2836, -1667, 974, -567]
+    },
+    "customers": {
+      "date": "2026-09-30", "over_100k": 11900, "over_100k_year_ago": 950, "over_1m": 1900, "over_10m": 250,
+      "net_revenue_retention": 9.0,
+      "kind": "filing", "url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    }
+  },
+
+  "coreweave": {
+    "ticker": "CRWV",
+    "filing": {"period_end": "2026-09-30", "form": "10-Q", "filed": "2026-11-12", "kind": "filing",
+               "url": "https://www.sec.gov/Archives/edgar/data/1769628/000176962826000465/crwv-20260930.htm",
+               "release_url": "https://www.sec.gov/Archives/edgar/data/0001769628/000176962826000461/coreweave3q26earningspress.htm"},
+    "covenant_statement": "As of September 30, 2026, the Company was in compliance with all covenants under its loan agreements.",
+    "liquidity_m": {"cash": 4122, "marketable_securities": 62, "facility_availability": 5653, "total": 9837, "total_dec_2025": 6862},
+    "debt_m": {"recourse_current": 9183, "recourse_noncurrent": 32417, "nonrecourse_current": 1389, "nonrecourse_noncurrent": 3884},
+    "maturities_m": {"2026 (Q4)": 2433, "2027": 10974, "2028": 5479, "2029": 4727, "2030": 4247, "after 2030": 19645, "total": 47505},
+    "q3_2026_m": {"revenue": 3661, "revenue_year_ago": 1365, "adjusted_ebitda": 2256, "adjusted_operating_income": 379,
+                  "operating_income": 207, "net_loss": -709, "interest_expense_net": 846, "contractual_interest": 766,
+                  "contractual_interest_year_ago": 324, "capex": 9441},
+    "guidance": {"q4_2026_interest_expense_b": [1.05, 1.15], "fy2026_revenue_b": [13.0, 13.3], "fy2026_capex_b": [37, 39],
+                 "exit_2026_run_rate_b": [20, 21]},
+    "backlog_b": 132.5,
+    "shares_outstanding_m": {"value": 554, "date": "2026-09-30", "kind": "data", "note": "Yahoo quarterlyOrdinarySharesNumber; 10-Q weighted average 546-559M"}
+  },
+
+  "cds_bps": {
+    "_note": "No free CDS data feed exists. These are readings reported in the news; most outlets do not name the data provider. confidence: high = several outlets and/or a named provider; low = single unattributed report or inconsistent with other readings.",
+    "CRWV": [
+      {"date": "2026-07-29", "value": 855, "confidence": "low", "note": "'topped roughly 855'; provider not named",
+       "url": "https://www.techtimes.com/articles/322222/20260730/coreweave-cds-hits-50-default-odds-bond-market-calls-time-gpu-debt-spiral.htm"},
+      {"date": "2026-10-06", "value": 368, "confidence": "low", "note": "provider not named; conflicts with the July reading",
+       "url": "https://startupfortune.com/coreweave-default-odds-hit-60-percent-as-credit-swaps-top-1000-basis-points/"},
+      {"date": "2026-10-14", "value": 1050, "confidence": "high", "note": "Bloomberg report: 'blew past 1,000', readings near 1,050 and 1,118",
+       "url": "https://startupfortune.com/coreweave-default-odds-hit-60-percent-as-credit-swaps-top-1000-basis-points/"},
+      {"date": "2026-10-15", "value": 1100, "confidence": "low", "note": "'above 1,100'; provider not named",
+       "url": "https://www.tokenpost.com/news/investing/42120"},
+      {"date": "2026-10-26", "value": 1041.4, "confidence": "low", "note": "'lowest level in more than a week'; exact date not stated (article Oct 27)",
+       "url": "https://www.tokenpost.com/news/investing/42120"},
+      {"date": "2026-11-25", "value": 1314, "confidence": "high", "note": "record; reported by several outlets citing S&P Global Market Intelligence for record highs",
+       "url": "https://www.disruptionbanking.com/2026/11/25/why-are-ai-credit-default-swaps-hitting-record-spreads/"}
+    ],
+    "ORCL": [
+      {"date": "2025-12-31", "value": 145, "confidence": "low", "note": "'roughly 145' around the end of 2025",
+       "url": "https://www.techtimes.com/articles/322222/20260730/coreweave-cds-hits-50-default-odds-bond-market-calls-time-gpu-debt-spiral.htm"},
+      {"date": "2026-07-24", "value": 215, "confidence": "low", "note": "'above 215'",
+       "url": "https://www.techtimes.com/articles/322222/20260730/coreweave-cds-hits-50-default-odds-bond-market-calls-time-gpu-debt-spiral.htm"},
+      {"date": "2026-11-25", "value": 356, "confidence": "high", "note": "record; S&P Global Market Intelligence named",
+       "url": "https://www.disruptionbanking.com/2026/11/25/why-are-ai-credit-default-swaps-hitting-record-spreads/"}
+    ]
+  }
+}

@@ -35,7 +35,7 @@
   --on-fill:#0d0d0d;
 }
 .t-pos{--tone:var(--pos)} .t-neg{--tone:var(--neg)} .t-acc{--tone:var(--acc)}
-.t-warn{--tone:var(--warn)} .t-mut{--tone:var(--line2)}
+.t-warn{--tone:var(--warn)} .t-mut{--tone:var(--line2)} .t-info{--tone:var(--info)}
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
