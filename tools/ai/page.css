@@ -15,9 +15,9 @@
   padding-top:16px;border-top:1px solid var(--line2)}
 .score tr.grp:first-of-type td{border-top:0}
 .score .sn b{display:block;font-weight:600;font-size:13.5px}
-.score .sn small,.score .sr small{display:block;color:var(--ink2);font-size:12px;line-height:1.5;margin-top:2px}
-.score .sr small{color:var(--muted)}
-.score .sr .src{margin-top:4px}
+.score .sn small{display:block;color:var(--muted);font-size:12px;line-height:1.5;margin-top:2px}
+.score .sn small a{color:var(--muted)}
+.score .grp td span{text-transform:none;letter-spacing:0;font-weight:500}
 .score .sv{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;white-space:nowrap}
 .score .ss{width:84px}
 .score tr.s-danger td.sv{color:var(--neg)} .score tr.s-watch td.sv{color:var(--warn)} .score tr.s-ok td.sv{color:var(--pos)}
@@ -57,7 +57,7 @@
 .chart .dot .hit,.chart .bar .hit{fill:transparent}
 .chart .dot:hover .solid,.chart .dot:hover .hollow{stroke-width:3}
 .chart .dlbl{fill:var(--ink2);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
-.chart .bar .fill{fill:var(--tone);opacity:.85}
+.chart .fill{fill:var(--tone);opacity:.85}
 .chart .bar:hover .fill{opacity:1}
 .chart .bar:hover .hit{fill:var(--hover)}
 .chart .bval{fill:var(--ink2);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}

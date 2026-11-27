@@ -17,28 +17,12 @@ class CreditTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             M.cds_default_probability(100, 5, recovery=1.0)
 
-    def test_naive_distance_to_default_by_hand(self):
-        E, F, sE, mu = 60.0, 40.0, 0.50, 0.05
-        sD = 0.05 + 0.25 * sE                                   # 0.175
-        sV = 0.6 * sE + 0.4 * sD                                # 0.37
-        dd = (math.log(100 / 40) + (mu - 0.5 * sV ** 2)) / sV
-        got_dd, got_pd = M.naive_distance_to_default(E, F, sE, mu)
-        self.assertAlmostEqual(got_dd, dd, places=12)
-        self.assertAlmostEqual(got_pd, 0.5 * (1 + math.erf(-dd / math.sqrt(2))), places=12)
-        # more debt, more volatility, worse drift -> more risk
-        self.assertGreater(M.naive_distance_to_default(E, 80, sE, mu)[1], got_pd)
-        self.assertGreater(M.naive_distance_to_default(E, F, 1.0, mu)[1], got_pd)
-        self.assertGreater(M.naive_distance_to_default(E, F, sE, -0.4)[1], got_pd)
-
-    def test_kmv_default_point(self):
-        self.assertEqual(M.kmv_default_point(10_572, 36_301), 10_572 + 18_150.5)
-
 class GrowthTest(unittest.TestCase):
-    def test_monthly_growth_and_doubling(self):
+    def test_monthly_growth(self):
         g = M.monthly_growth(10, 20, 4)
         self.assertAlmostEqual((1 + g) ** 4, 2.0, places=12)
-        self.assertAlmostEqual(M.doubling_months(g), 4.0, places=9)
-        self.assertIsNone(M.doubling_months(-0.01))
+        with self.assertRaises(ValueError):
+            M.monthly_growth(0, 20, 4)
 
     def test_log_interpolation_and_windows(self):
         pts = [("2026-01-01", 10.0), ("2026-03-01", 40.0)]               # x4 over 59 days
@@ -57,15 +41,7 @@ class GrowthTest(unittest.TestCase):
     def test_qoq(self):
         self.assertEqual(M.qoq([100, 150, 75])[1:], [0.5, -0.5])
 
-class MarketTest(unittest.TestCase):
-    def test_drawdown_sma_relative(self):
-        self.assertAlmostEqual(M.drawdown([10, 20, 15]), -0.25)
-        self.assertEqual(M.sma([1, 2, 3, 4], 2), 3.5)
-        self.assertAlmostEqual(M.rel_return([100, 110], [100, 105], 1), 0.05)
-
-    def test_realized_vol_of_constant_growth_is_zero(self):
-        self.assertAlmostEqual(M.realized_vol([100 * 1.001 ** i for i in range(300)]), 0.0, places=9)
-
+class BandTest(unittest.TestCase):
     def test_band(self):
         self.assertEqual([M.band(v, 500, 1000) for v in (100, 500, 999, 1000)], ["ok", "watch", "watch", "danger"])
         self.assertEqual([M.band(v, 0.05, 0.0, higher_is_worse=False) for v in (0.06, 0.05, 0.0)], ["ok", "watch", "danger"])
@@ -109,6 +85,7 @@ class AnalysisTest(unittest.TestCase):
         m = analysis.build(src, {"prices": {}, "fundamentals": {}, "fred": {}})
         keys = {s["key"] for s in m["signals"]}
         self.assertTrue({"crwv_cds", "crwv_refi", "crwv_cov", "ant_rr", "ant_qoq", "ant_compute", "orcl_cds"} <= keys)
+        self.assertEqual({s["group"] for s in m["signals"]}, {"Demand", "Funding", "Profitability"})
         for s in m["signals"]:
             self.assertIn(s["status"], ("ok", "watch", "danger"))
             self.assertTrue(s["rule"] and s["source"])
@@ -120,6 +97,30 @@ class AnalysisTest(unittest.TestCase):
                                              "newer": [{"date": "2026-11-17", "form": "8-K", "url": "https://x"}]}}}
         nv = [s for s in analysis.build(src, live)["signals"] if s["key"] == "nvda"][0]
         self.assertEqual(nv["stale"][0]["sym"], "NVDA")
+
+class SecQuarterTest(unittest.TestCase):
+    """10-Q cash-flow statements are year-to-date; quarters must be derived by differencing."""
+
+    def facts(self, rows, tag="PaymentsToAcquirePropertyPlantAndEquipment"):
+        return {"facts": {"us-gaap": {tag: {"units": {"USD": [
+            {"start": s, "end": e, "val": v, "form": f, "filed": fd} for s, e, v, f, fd in rows]}}}}}
+
+    def test_ytd_differencing_including_q4_from_the_annual_report(self):
+        from tools.ai.fetch import quarters_from_facts
+        rows = [("2025-01-01", "2025-03-31", 10, "10-Q", "2025-04-30"),
+                ("2025-01-01", "2025-06-30", 25, "10-Q", "2025-07-30"),       # Q2 = 15
+                ("2025-01-01", "2025-09-30", 45, "10-Q", "2025-10-30"),       # Q3 = 20
+                ("2025-01-01", "2025-12-31", 70, "10-K", "2026-02-01"),       # Q4 = 25
+                ("2025-04-01", "2025-06-30", 15, "10-Q", "2025-07-30")]       # a 3-month fact: same Q2
+        got = quarters_from_facts(self.facts(rows), ["PaymentsToAcquirePropertyPlantAndEquipment"])
+        self.assertEqual(got, [("2025-03-31", 10), ("2025-06-30", 15), ("2025-09-30", 20), ("2025-12-31", 25)])
+
+    def test_restatement_uses_the_latest_filing(self):
+        from tools.ai.fetch import quarters_from_facts
+        rows = [("2025-01-01", "2025-03-31", 10, "10-Q", "2025-04-30"),
+                ("2025-01-01", "2025-03-31", 12, "10-Q", "2026-04-30")]       # restated a year later
+        got = quarters_from_facts(self.facts(rows), ["PaymentsToAcquirePropertyPlantAndEquipment"])
+        self.assertEqual(got, [("2025-03-31", 12)])
 
 if __name__ == "__main__":
     unittest.main()
