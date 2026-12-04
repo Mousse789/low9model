@@ -54,14 +54,18 @@ class SourcesTest(unittest.TestCase):
 
     def test_every_point_has_a_source_and_valid_date(self):
         from datetime import date
-        rows = self.src["anthropic"]["run_rate_b"] + self.src["cds_bps"]["CRWV"] + self.src["cds_bps"]["ORCL"]
+        rows = (self.src["anthropic"]["run_rate_b"] + self.src["openai"]["run_rate_b"]
+                + self.src["cds_bps"]["CRWV"] + self.src["cds_bps"]["ORCL"])
         for r in rows:
             self.assertTrue(r["url"].startswith("https://"), r)
             date.fromisoformat(r["date"])
             self.assertGreater(r["value"], 0)
-        for r in self.src["anthropic"]["run_rate_b"]:
+        for r in self.src["anthropic"]["run_rate_b"] + self.src["openai"]["run_rate_b"]:
             self.assertIn(r["kind"], ("filing", "company", "press"))
             self.assertTrue(r.get("quote"))
+        for series in (self.src["anthropic"]["run_rate_b"], self.src["openai"]["run_rate_b"]):
+            ds = [r["date"] for r in series]
+            self.assertEqual(ds, sorted(ds))
         for r in self.src["cds_bps"]["CRWV"] + self.src["cds_bps"]["ORCL"]:
             self.assertIn(r["confidence"], ("high", "low"))
         dates = [r["date"] for r in self.src["anthropic"]["run_rate_b"]]
@@ -75,6 +79,9 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(sum(v for k, v in mat.items() if k != "total"), mat["total"])
         q = self.src["anthropic"]["quarters"]
         self.assertEqual(len({len(q["labels"]), len(q["ends"]), len(q["revenue_m"]), len(q["compute_m"])}), 1)
+        # OpenAI: the derived end-of-June point must equal $50B / 1.77 (the reported Q3 growth)
+        jun = [r for r in self.src["openai"]["run_rate_b"] if r["date"] == "2026-06-30"][0]
+        self.assertAlmostEqual(jun["value"], 50 / 1.77, places=1)
         # prospectus: nine months to Sep 30, 2026 revenue $33.2B; first half $16.3B
         self.assertAlmostEqual(sum(q["revenue_m"][-3:]) / 1e3, 33.2, places=1)
         self.assertAlmostEqual(sum(q["revenue_m"][-3:-1]) / 1e3, 16.3, places=1)
@@ -84,7 +91,7 @@ class AnalysisTest(unittest.TestCase):
         src = json.loads(SOURCES.read_text(encoding="utf-8"))
         m = analysis.build(src, {"prices": {}, "fundamentals": {}, "fred": {}})
         keys = {s["key"] for s in m["signals"]}
-        self.assertTrue({"crwv_cds", "crwv_refi", "crwv_cov", "ant_rr", "ant_qoq", "ant_compute", "orcl_cds"} <= keys)
+        self.assertTrue({"crwv_cds", "crwv_refi", "crwv_cov", "ant_rr", "oai_rr", "ant_qoq", "ant_compute", "orcl_cds"} <= keys)
         self.assertEqual({s["group"] for s in m["signals"]}, {"Demand", "Funding", "Profitability"})
         for s in m["signals"]:
             self.assertIn(s["status"], ("ok", "watch", "danger"))

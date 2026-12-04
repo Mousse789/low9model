@@ -58,6 +58,8 @@ def summary(data):
     c, rr = m["counts"], m["run_rate"]
     by = {s["key"]: s for s in m["signals"]}
     note = [f"Anthropic run-rate ${rr['latest']['value']:.0f}B, growth {rr['trend']}"]
+    if m.get("openai"):
+        note.append(f"OpenAI ${m['openai']['latest']['value']:.0f}B, {m['openai']['trend']}")
     if "capex" in by:
         note.append(f"Big-5 capex {fmt(by['capex']['value'], 'pct')} y/y")
     if "crwv_cds" in by:
@@ -85,8 +87,11 @@ def _scorecard(m):
 
 def _payload(m, src):
     an, cw = src["anthropic"], src["coreweave"]
-    rr = [{"t": r["date"], "v": r["value"], "kind": r["kind"],
-           "tip": f'{r["date"]}: ${r["value"]:.0f}B ({r["kind"]}) — {r["precision"]}'} for r in an["run_rate_b"]]
+    def rr_points(rows, who):
+        return [{"t": r["date"], "v": r["value"], "kind": r["kind"],
+                 "tip": f'{who} {r["date"]}: ${r["value"]:g}B ({r["kind"]}) — {r["precision"]}'} for r in rows]
+    rr = rr_points(an["run_rate_b"], "Anthropic")
+    oai = rr_points(src["openai"]["run_rate_b"], "OpenAI") if src.get("openai") else []
     qt = an["quarters"]
     qbars = [{"label": l.replace(" 20", "’"), "value": v / 1e3, "top": (f"{100 * g:+.0f}%" if g is not None else ""),
               "under": f"{100 * c:.0f}%", "tip": f"{l}: ${v / 1e3:.2f}B revenue, compute {100 * c:.0f}% of revenue"}
@@ -98,7 +103,7 @@ def _payload(m, src):
            for k, v in cw["maturities_m"].items() if k != "total"]
     cds = [{"t": r["date"], "v": r["value"], "filled": r["confidence"] == "high",
             "tip": f'{r["date"]}: {r["value"]:,.0f} bps — {r["note"]}'} for r in src["cds_bps"]["CRWV"]]
-    return {"rr": rr, "quarters": qbars, "funding": fund, "maturities": mat,
+    return {"rr": rr, "oai": oai, "quarters": qbars, "funding": fund, "maturities": mat,
             "liquidity": cw["liquidity_m"]["total"] / 1e3, "cds": cds}
 
 def _method(m, src, live):
@@ -129,16 +134,26 @@ Finance: {cc}. Refresh with <code>python desk.py run ai</code>.
 def render(data):
     m, src, live = data["model"], data["src"], data["live"]
     c, rr = m["counts"], m["run_rate"]
-    tone = {"accelerating": "pos", "steady": "warn", "slowing": "neg"}.get(rr["trend"], "mut")
+    tones = {"accelerating": "pos", "steady": "warn", "slowing": "neg"}
+
+    def verdict(who, r, basis=""):
+        return (f'<div class="verdict-row"><span class="st t-{tones.get(r["trend"], "mut")}">{ui.esc(r["trend"])}</span>'
+                f'<span><b>{who}</b>{basis}: <b>{100 * r["g3"]:.1f}% a month</b> over the 3 months to {ui.esc(r["end"])}, vs '
+                f'<b>{100 * r["g3_prev"]:.1f}%</b> in the 3 months before.</span></div>')
+    oai = m.get("openai")
+    gross = src.get("openai", {}).get("gross_comparable")
+    verdicts = verdict("Anthropic", rr) + (verdict("OpenAI", oai, " (net of partners)") if oai else "")
+    compare = (f'<p class="note-s">Levels are not like for like: OpenAI reports its own share (net), Anthropic a broader '
+               f'measure. On the basis investors use to compare the two, OpenAI was about ${gross["value"]:.0f}B in late '
+               f'September vs Anthropic\'s ~$71B ({link(gross["url"], "CNBC")}). Compare growth rates, not levels.</p>'
+               if oai and gross else "")
     body = f"""<div class="ai">
 {_scorecard(m)}
-{ui.section_label('Demand — Anthropic run-rate revenue')}
+{ui.section_label('Demand — AI lab run-rate revenue')}
 <section class="panel"><div class="panel-h"><span class="ttl">Run-rate, $B — log scale</span>
-  <small>straight line = steady growth · flattening = slowing</small></div>
+  <small>straight line = steady growth · flattening = slowing · hollow = press-reported</small></div>
   <div class="chart" id="ch-rr"></div>
-  <div class="verdict-row"><span class="st t-{tone}">{ui.esc(rr["trend"])}</span>
-  <span><b>{100 * rr["g3"]:.1f}% a month</b> over the last 3 months, down from <b>{100 * rr["g3_prev"]:.1f}%</b>
-  in the 3 months before.</span></div></section>
+  {verdicts}{compare}</section>
 <div class="grid2">
   <section class="panel"><div class="panel-h"><span class="ttl">Anthropic quarterly revenue, $B</span>
     <small>label = growth vs prior quarter · row = compute cost % of revenue</small></div>

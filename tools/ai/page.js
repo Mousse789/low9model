@@ -40,8 +40,11 @@
     host.innerHTML = '';
     var W = host.clientWidth || 600, H = o.height || 230, P = {l: 50, r: 16, t: 18, b: 26};
     var svg = el('svg', {width: W, height: H, viewBox: '0 0 ' + W + ' ' + H}, host);
-    var xs = o.dots.map(function(p){ return ts(p.t); });
-    var ys = o.dots.map(function(p){ return p.v; }).concat((o.hlines || []).map(function(h){ return h.v; }));
+    var series = o.series || [{dots: o.dots, tone: o.tone, line: o.line}];
+    var all = [];
+    series.forEach(function(s){ all = all.concat(s.dots); });
+    var xs = all.map(function(p){ return ts(p.t); });
+    var ys = all.map(function(p){ return p.v; }).concat((o.hlines || []).map(function(h){ return h.v; }));
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), pad = (x1 - x0) * 0.05;
     x0 -= pad; x1 += pad;
     var log = !!o.log, f = log ? Math.log : function(v){ return v; };
@@ -57,6 +60,7 @@
     for(var d = new Date(x0), m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); m.getTime() <= x1;
         m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + months, 1))){
       var yr = m.getUTCFullYear();
+      if(X(m.getTime()) > W - P.r - 14) break;   // a label this close to the edge would be cut off
       txt(svg, X(m.getTime()), H - 8, MON[m.getUTCMonth()] + (yr !== lastYear ? ' ' + yr : ''), 'ax', 'middle');
       lastYear = yr;
     }
@@ -65,17 +69,30 @@
       el('line', {x1: P.l, x2: W - P.r, y1: Y(h.v), y2: Y(h.v), 'class': 'ref t-' + h.tone}, svg);
       txt(svg, P.l + 4, Y(h.v) - 5, h.label, 'reflbl', 'start');
     });
-    if(o.line){
-      el('path', {d: o.dots.map(function(p, i){ return (i ? 'L' : 'M') + X(ts(p.t)).toFixed(1) + ',' + Y(p.v).toFixed(1); }).join(''),
-                  'class': 'ln t-' + o.tone}, svg);
-    }
-    o.dots.forEach(function(p){
-      var g = el('g', {'class': 'dot t-' + (p.tone || o.tone)}, svg);
-      el('circle', {cx: X(ts(p.t)), cy: Y(p.v), r: 11, 'class': 'hit'}, g);
-      el('circle', {cx: X(ts(p.t)), cy: Y(p.v), r: 5, 'class': p.filled === false ? 'hollow' : 'solid'}, g);
-      if(p.label) txt(g, X(ts(p.t)), Y(p.v) - 10, p.label, 'dlbl', 'middle');
-      bindTip(g, p.tip);
+    series.forEach(function(s){
+      if(s.line){
+        el('path', {d: s.dots.map(function(p, i){ return (i ? 'L' : 'M') + X(ts(p.t)).toFixed(1) + ',' + Y(p.v).toFixed(1); }).join(''),
+                    'class': 'ln t-' + s.tone}, svg);
+      }
+      var narrow = W < 520, last = s.dots.length - 1;
+      s.dots.forEach(function(p, i){
+        var g = el('g', {'class': 'dot t-' + (p.tone || s.tone)}, svg);
+        el('circle', {cx: X(ts(p.t)), cy: Y(p.v), r: 11, 'class': 'hit'}, g);
+        el('circle', {cx: X(ts(p.t)), cy: Y(p.v), r: 5, 'class': p.filled === false ? 'hollow' : 'solid'}, g);
+        // on a phone, label only each line's first and last point so labels don't collide
+        if(p.label && (!narrow || !o.series || i === 0 || i === last))
+          txt(g, X(ts(p.t)), Y(p.v) + (s.below ? 18 : -10), p.label, 'dlbl', i === last && narrow ? 'end' : 'middle');
+        bindTip(g, p.tip);
+      });
     });
+    if(o.legend){
+      var lx = P.l + 6;
+      series.forEach(function(s){
+        el('rect', {x: lx, y: 4, width: 10, height: 3, rx: 1.5, 'class': 'fill t-' + s.tone}, svg);
+        var t = txt(svg, lx + 14, 9, s.label, 'reflbl', 'start');
+        lx += 14 + t.getComputedTextLength() + 16;
+      });
+    }
   }
 
   /* vertical bars; a bar with `values` is drawn as a side-by-side pair */
@@ -123,8 +140,10 @@
 
   function draw(){
     var g = function(id){ return document.getElementById(id); };
-    if(g('ch-rr')) dotChart(g('ch-rr'), {log: true, line: true, tone: 'acc', height: 250,
-      dots: D.rr.map(function(p){ return {t: p.t, v: p.v, filled: p.kind !== 'press', tip: p.tip, label: '$' + p.v + 'B'}; }),
+    var rrDots = function(pts){ return pts.map(function(p){ return {t: p.t, v: p.v, filled: p.kind !== 'press', tip: p.tip, label: '$' + p.v + 'B'}; }); };
+    if(g('ch-rr')) dotChart(g('ch-rr'), {log: true, height: 270, legend: true,
+      series: [{dots: rrDots(D.rr), tone: 'acc', line: true, label: 'Anthropic'},
+               {dots: rrDots(D.oai || []), tone: 'info', line: true, label: 'OpenAI (net of partners)', below: true}],
       yfmt: function(v){ return '$' + v + 'B'; }});
     if(g('ch-q')) barChart(g('ch-q'), {bars: D.quarters, tone: 'acc', under: true});
     if(g('ch-fund')) barChart(g('ch-fund'), {bars: D.funding.map(function(b){ return {label: b.label, values: b.values, tip: b.tip}; }),

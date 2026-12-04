@@ -44,17 +44,22 @@ def build(src, live):
     S, out = [], {}
 
     # ---------------- Demand ----------------
-    pts = [(r["date"], r["value"]) for r in an["run_rate_b"]]
-    latest = an["run_rate_b"][-1]
-    end = latest["date"]
-    mid = (date.fromisoformat(end) - timedelta(days=round(3 * 365.25 / 12))).isoformat()
-    g3, g3_prev = M.window_growth(pts, end, 3), M.window_growth(pts, mid, 3)
-    trend = M.trend_label(g3, g3_prev)
-    out["run_rate"] = {"g3": g3, "g3_prev": g3_prev, "trend": trend, "end": end, "latest": latest}
-    S.append(signal("ant_rr", "Demand", "Anthropic run-rate growth", g3, M.band(g3, 0.05, 0.0, higher_is_worse=False),
-                    "OK 5%+ a month · Watch 0–5% · Danger shrinking. 3-month window, because run-rate dips seasonally.",
-                    "pct_month", latest["url"],
-                    f"${latest['value']:.0f}B run-rate · {100 * g3_prev:.0f}%/mo in the prior 3 months → {trend}", end))
+    def run_rate(key, who, rows, basis=""):
+        pts = [(r["date"], r["value"]) for r in rows]
+        latest = rows[-1]
+        end = latest["date"]
+        mid = (date.fromisoformat(end) - timedelta(days=round(3 * 365.25 / 12))).isoformat()
+        g3, g3_prev = M.window_growth(pts, end, 3), M.window_growth(pts, mid, 3)
+        trend = M.trend_label(g3, g3_prev)
+        S.append(signal(key, "Demand", f"{who} run-rate growth", g3, M.band(g3, 0.05, 0.0, higher_is_worse=False),
+                        "OK 5%+ a month · Watch 0–5% · Danger shrinking. 3-month window, because run-rate dips seasonally.",
+                        "pct_month", latest["url"],
+                        f"${latest['value']:.0f}B run-rate{basis} · {100 * g3_prev:.0f}%/mo in the prior 3 months → {trend}", end))
+        return {"g3": g3, "g3_prev": g3_prev, "trend": trend, "end": end, "latest": latest}
+
+    out["run_rate"] = run_rate("ant_rr", "Anthropic", an["run_rate_b"])
+    if src.get("openai"):
+        out["openai"] = run_rate("oai_rr", "OpenAI", src["openai"]["run_rate_b"], " (net of partners)")
 
     qt = an["quarters"]
     rev = qt["revenue_m"]
