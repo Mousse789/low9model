@@ -129,5 +129,60 @@ class SecQuarterTest(unittest.TestCase):
         got = quarters_from_facts(self.facts(rows), ["PaymentsToAcquirePropertyPlantAndEquipment"])
         self.assertEqual(got, [("2025-03-31", 12)])
 
+class CompanyListTest(unittest.TestCase):
+    def test_fetches_the_big5_and_nvidia(self):
+        from tools.ai import fetch
+        self.assertEqual(set(fetch.RESULTS_CIKS), set(analysis.BIG5) | {"NVDA"})
+        self.assertTrue(all(len(c) == 10 and c.isdigit() for c in fetch.RESULTS_CIKS.values()))
+
+class RefreshFallbackTest(unittest.TestCase):
+    """A daily job must not lose a company because one day's fetch failed."""
+
+    def test_failed_company_keeps_its_previous_figures(self):
+        import tempfile
+        from unittest import mock
+        from tools.ai import fetch
+        src = json.loads(SOURCES.read_text(encoding="utf-8"))
+        old = {"CapitalExpenditure": [["2026-09-30", 1e9]]}
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "ai.json"
+            out.write_text(json.dumps({"fundamentals": {"MSFT": old, "NVDA": old}}), encoding="utf-8")
+            fresh = {"CapitalExpenditure": [("2026-12-31", 2e9)], "OperatingCashFlow": [], "TotalRevenue": []}
+
+            def sec(cik):
+                if cik == fetch.RESULTS_CIKS["MSFT"]:
+                    raise OSError("network down")
+                return fresh
+            with mock.patch.object(fetch, "sec_fundamentals", sec),                  mock.patch.object(fetch, "fundamentals", side_effect=OSError("network down")),                  mock.patch.object(fetch, "new_filings", return_value=[]),                  mock.patch.object(fetch.time, "sleep"):
+                data = fetch.refresh(out, src)
+        self.assertEqual(data["fundamentals"]["MSFT"], old)                     # kept from the last fetch
+        self.assertEqual(data["source"]["MSFT"], "previous fetch")
+        self.assertTrue(any(e.startswith("MSFT: no new figures") for e in data["errors"]))
+        self.assertEqual(data["fundamentals"]["NVDA"]["CapitalExpenditure"], [("2026-12-31", 2e9)])   # fresh wins
+
+class StandalonePageTest(unittest.TestCase):
+    def test_sidebar_links_only_home_and_itself(self):
+        import re
+        from kit.build import standalone
+        from tools import ai
+        html = standalone(ai, ("./", "Low-9 / High-9", "pulse"))
+        sidebar = html.split('<nav class="nav-links"', 1)[1].split("</nav>", 1)[0]
+        self.assertEqual(re.findall(r'href="([^"]+)"', sidebar), ["./", "ai.html"])
+        self.assertIn('<a class="brand" href="./">', html)
+
+class ServerEntryPointTest(unittest.TestCase):
+    """The server's daily job calls these names; each must still exist and reach its tool."""
+
+    def test_old_names_run_the_tools(self):
+        import subprocess, sys
+        root = SOURCES.parent.parent.parent
+        for name in ("low9_scanner.py", "low9_fetch_pe.py", "low9_score.py", "low9_dashboard_builder.py", "ai_trade.py"):
+            r = subprocess.run([sys.executable, str(root / name), "--help"], capture_output=True, text=True, cwd=root)
+            if name == "low9_dashboard_builder.py":     # takes positional args only: no --help
+                self.assertTrue((root / "tools" / "low9" / "dashboard_builder.py").exists())
+                continue
+            self.assertEqual(r.returncode, 0, (name, r.stderr[-500:]))
+            self.assertIn("usage", r.stdout.lower(), name)
+
 if __name__ == "__main__":
     unittest.main()

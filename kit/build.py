@@ -77,6 +77,15 @@ def _overview(entries, nav_html):
                       subtitle=f"{n} tool{'s' if n != 1 else ''} · the latest from each, at a glance",
                       body=body)
 
+def standalone(tool, home):
+    """One tool's page as a single file, to host next to pages this site didn't build (e.g.
+    the server's Low-9 dashboard). The sidebar lists only this tool, plus `home`:
+    (href, label, icon)."""
+    data = _load(tool)
+    summ = _safe(tool.summary, data, what=f'{tool.META["name"]} summary')[0] if data is not None else None
+    built = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return _tool_page(tool, data, summ, shell.nav([(tool.META, summ)], tool.META["slug"], built, home=home))
+
 def build(out_dir=SITE_DIR):
     out_dir.mkdir(parents=True, exist_ok=True)
     built = datetime.now(timezone.utc).isoformat(timespec="seconds")

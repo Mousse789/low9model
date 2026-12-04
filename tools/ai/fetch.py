@@ -16,8 +16,10 @@ from kit.config import local_setting
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124 Safari/537.36")
-CURATED_CIKS = {"CRWV": "0001769628", "ANT": "0002130357"}       # numbers hand-entered in sources.json
-RESULTS_CIKS = {                                                   # fundamentals fetched from SEC filings"MSFT": "0000789019", "GOOGL": "0001652044", "AMZN": "0001018724", "META": "0001326801",
+# CoreWeave and Anthropic: figures hand-entered in sources.json; only new filings are checked
+CURATED_CIKS = {"CRWV": "0001769628", "ANT": "0002130357"}
+# The Big-5 cloud spenders and Nvidia: quarterly figures fetched from their SEC filings
+RESULTS_CIKS = {"MSFT": "0000789019", "GOOGL": "0001652044", "AMZN": "0001018724", "META": "0001326801",
                 "ORCL": "0001341439", "NVDA": "0001045810"}
 
 def _get(url, ua=UA, timeout=40, attempts=4):
@@ -94,8 +96,18 @@ def new_filings(cik, since):
             out.append({"date": g("filing-date"), "form": form, "url": g("filing-href"), "items": items})
     return out
 
+def _previous(out_path):
+    """Fundamentals from the last successful fetch, to fall back on."""
+    try:
+        return json.loads(out_path.read_text(encoding="utf-8")).get("fundamentals") or {}
+    except (OSError, ValueError):
+        return {}
+
 def refresh(out_path, sources):
-    """Fetch everything; a source that fails is recorded under `errors` instead of aborting."""
+    """Fetch everything; a source that fails is recorded under `errors` instead of aborting.
+    A company whose figures can't be fetched from either source keeps its figures from the
+    previous fetch, so one bad day never drops it from the Big-5 totals."""
+    prev = _previous(out_path)
     data = {"fetched": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fundamentals": {},
             "filings": {}, "results_filings": {}, "errors": []}
 
@@ -126,6 +138,10 @@ def refresh(out_path, sources):
         elif yah:
             data["fundamentals"][s] = yah
             data.setdefault("source", {})[s] = "yahoo"
+        elif prev.get(s):
+            data["fundamentals"][s] = prev[s]
+            data.setdefault("source", {})[s] = "previous fetch"
+            data["errors"].append(f"{s}: no new figures, kept those from the previous fetch")
     print("  EDGAR filings ...", flush=True)
     since = {"CRWV": sources["coreweave"]["filing"]["filed"], "ANT": sources["anthropic"]["ipo"]["date"]}
     for sym, cik in CURATED_CIKS.items():

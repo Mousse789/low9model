@@ -20,13 +20,15 @@ def _link(href, ic, label, on, badge=None):
     return (f'<a class="nav-l{" on" if on else ""}" href="{href}"{cur}>{icon(ic)}'
             f'<span class="nt">{esc(label)}</span>{b}</a>')
 
-def nav(entries, active, built_iso):
+def nav(entries, active, built_iso, home=("index.html", "Overview", "grid")):
     """entries: [(META, summary-or-None)] in registry order. Groups appear in the
-    order their first tool does."""
+    order their first tool does. `home` is the first link and the brand's target:
+    (href, label, icon)."""
     groups = {}
     for meta, summ in entries:
         groups.setdefault(meta.get("group", "Tools"), []).append((meta, summ))
-    links = [_link("index.html", "grid", "Overview", active == "index")]
+    home_href, home_label, home_icon = home
+    links = [_link(home_href, home_icon, home_label, active == "index")]
     for g, items in groups.items():
         links.append(f'<div class="nav-g">{esc(g)}</div>')
         for meta, summ in items:
@@ -34,7 +36,7 @@ def nav(entries, active, built_iso):
                                active == meta["slug"], (summ or {}).get("badge")))
     return f"""<aside class="nav" id="nav">
 <div class="nav-top">
-  <a class="brand" href="index.html"><span class="mark">{icon("chart")}</span>{esc(SITE_NAME)}</a>
+  <a class="brand" href="{esc(home_href)}"><span class="mark">{icon("chart")}</span>{esc(SITE_NAME)}</a>
   <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="nav-links">{icon("menu")}</button>
 </div>
 <nav class="nav-links" id="nav-links">{"".join(links)}</nav>

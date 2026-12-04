@@ -33,6 +33,41 @@ python desk.py build                    # rebuild site/ from existing data/ only
 
 Then open `site/index.html`.
 
+## Server daily job
+
+The live server publishes the Low-9 dashboard and the AI Trade page as two files in one
+web folder. The top-level scripts below are its entry points. They keep the names and
+options the job has always used; the code itself lives in `tools/`.
+
+| script | what it does |
+|---|---|
+| `low9_scanner.py` | scans the universe → hits JSON |
+| `low9_fetch_pe.py` | adds P/E and market cap |
+| `low9_score.py` | adds the weekly low-9 confidence score |
+| `low9_dashboard_builder.py` | hits JSON → the dashboard page |
+| `ai_trade.py` | fetches the AI Trade figures → the AI page, whose sidebar links back to the dashboard |
+
+For example, with the web folder at `/var/www/html`:
+
+```bash
+python3 low9_scanner.py --sleep 0.12 --json low9_hits.json
+python3 low9_fetch_pe.py --in low9_hits.json --out low9_hits_pe.json
+python3 low9_score.py --in low9_hits_pe.json --out low9_hits_scored.json
+python3 low9_dashboard_builder.py low9_hits_scored.json /var/www/html/index.html
+python3 ai_trade.py /var/www/html/ai.html
+```
+
+To run the AI page on its own schedule, weekdays after the US close (21:40 UTC):
+
+```
+40 21 * * 1-5  cd /path/to/low9model && python3 ai_trade.py /var/www/html/ai.html
+```
+
+`ai_trade.py` reads SEC filings, which need a contact: put `{"sec_user_agent": "name email"}`
+in `local.json` on the server. Without it the page falls back to Yahoo Finance figures. If a
+company can't be fetched on a given day, its figures from the previous run are kept, and the
+page's method notes say so.
+
 ## Layout
 
 ```
