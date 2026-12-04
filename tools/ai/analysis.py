@@ -1,7 +1,7 @@
 """Turn the curated sources (sources.json) and fetched fundamentals (data/ai.json) into the
 key AI-trade signals, grouped by the question each answers:
 
-  Demand         is AI revenue growing?            Anthropic run-rate and quarterly revenue
+  Demand         is AI revenue growing?            Anthropic and OpenAI run-rate, Anthropic quarterly revenue
   Spending       is the buildout still growing?    Big-5 capex, Nvidia revenue
   Funding        can it be paid for?               capex vs cash flow, CoreWeave and Oracle credit
   Profitability  does AI make money?               Anthropic compute cost per revenue dollar

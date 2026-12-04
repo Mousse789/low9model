@@ -5,8 +5,8 @@
                 year-to-date, so each quarter is derived as YTD minus the previous YTD; the
                 result is cross-checked against Yahoo Finance (which serves as the fallback)
   filings       SEC EDGAR: results filed after the data shown — for CoreWeave and Anthropic
-                (whose filing numbers are hand-entered in sources.json) and for the Yahoo-sourced
-                companies (to flag a quarter Yahoo has not loaded yet). Needs the SEC contact in
+                (whose filing numbers are hand-entered in sources.json) and for the six companies
+                above (to flag a newer quarter not yet in the data). Needs the SEC contact in
                 local.json; EDGAR rejects requests without one.
 """
 import json, re, sys, time, urllib.request
@@ -16,9 +16,8 @@ from kit.config import local_setting
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124 Safari/537.36")
-FUNDAMENTAL_TICKERS = ["MSFT", "GOOGL", "AMZN", "META", "ORCL", "NVDA"]
-CURATED_CIKS = {"CRWV": "0001769628", "ANT": "0002130357"}
-RESULTS_CIKS = {"MSFT": "0000789019", "GOOGL": "0001652044", "AMZN": "0001018724", "META": "0001326801",
+CURATED_CIKS = {"CRWV": "0001769628", "ANT": "0002130357"}       # numbers hand-entered in sources.json
+RESULTS_CIKS = {                                                   # fundamentals fetched from SEC filings"MSFT": "0000789019", "GOOGL": "0001652044", "AMZN": "0001018724", "META": "0001326801",
                 "ORCL": "0001341439", "NVDA": "0001045810"}
 
 def _get(url, ua=UA, timeout=40, attempts=4):
@@ -110,8 +109,8 @@ def refresh(out_path, sources):
 
     print("  fundamentals (SEC filings, cross-checked against Yahoo) ...", flush=True)
     data["crosscheck"] = {"compared": 0, "mismatches": []}
-    for s in FUNDAMENTAL_TICKERS:
-        sec = attempt(f"sec {s}", lambda s=s: sec_fundamentals(RESULTS_CIKS[s]))
+    for s, cik in RESULTS_CIKS.items():
+        sec = attempt(f"sec {s}", lambda cik=cik: sec_fundamentals(cik))
         yah = attempt(f"yahoo {s}", lambda s=s: fundamentals(s))
         time.sleep(0.2)
         if sec and any(sec.values()):
@@ -133,7 +132,7 @@ def refresh(out_path, sources):
         data["filings"][sym] = attempt(f"edgar {sym}", lambda cik=cik, s=since[sym]: new_filings(cik, s))
         time.sleep(0.3)
     # The report for a quarter is filed 3-8 weeks after it ends (10-Ks up to ~60 days); results
-    # filed more than 80 days after the latest quarter in the Yahoo data are for a NEWER quarter.
+    # filed more than 80 days after the latest quarter in the data are for a NEWER quarter.
     for sym, cik in RESULTS_CIKS.items():
         f = data["fundamentals"].get(sym) or {}
         series = f.get("TotalRevenue") or f.get("CapitalExpenditure") or []

@@ -1,7 +1,7 @@
 """AI Trade — the fundamentals behind the AI trade, not the share prices that result from them.
 
 Four questions, each answered with a few key numbers from primary sources:
-  Demand         is AI revenue growing?          Anthropic run-rate and quarterly revenue
+  Demand         is AI revenue growing?          Anthropic and OpenAI run-rate, Anthropic quarterly revenue
   Spending       is the buildout still growing?  Big-5 capex, Nvidia revenue
   Funding        can it be paid for?             capex vs cash flow, CoreWeave and Oracle credit
   Profitability  does AI make money?             Anthropic compute cost per revenue dollar
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from kit import ui
 from kit.config import DATA_DIR
-from . import analysis, fetch
+from . import analysis, fetch, metrics
 
 META = dict(
     slug="ai",
@@ -51,6 +51,7 @@ def fmt(value, kind):
             "x": f"{value:.2f}×"}.get(kind, f"{value:,.1f}")
 
 def link(url, text):
+    """A link that opens in a new tab; a non-URL (e.g. "SEC filings: ...") is returned as plain text."""
     return f'<a href="{ui.esc(url)}" target="_blank" rel="noopener">{ui.esc(text)}</a>' if url.startswith("http") else ui.esc(url)
 
 def summary(data):
@@ -77,7 +78,7 @@ def _scorecard(m):
         for s in sig:
             stale = "".join(f'<span class="stale">{ui.esc(x["sym"])} reported newer results on {ui.esc(x["date"])} '
                             f'({link(x["url"], x["form"])}), not yet in this data</span>' for x in s.get("stale", []))
-            src = link(s["source"], "source") if s["source"].startswith("http") else ui.esc(s["source"])
+            src = link(s["source"], "source")      # a plain-text source (not a URL) is shown as text
             rows.append(
                 f'<tr class="s-{s["status"]}"><td class="sn"><b>{ui.esc(s["name"])}</b>'
                 f'<small>{ui.esc(s["detail"])} · {ui.esc(s["asof"])} · {src}</small>{stale}</td>'
@@ -119,7 +120,8 @@ def _method(m, src, live):
     return alert + ui.fold(f'{ui.dot("mut")}Method, rules and sources<small>what each number means</small>', f"""
 <div class="note-b">
 <b>Status rules</b> (rules of thumb, not backtested):<ul>{rules}</ul>
-<b>Run-rate</b> is Anthropic's annualised revenue measure: {ui.esc(src["anthropic"]["run_rate_definition"])}
+<b>Run-rate</b> is annualised revenue. Anthropic: {ui.esc(src["anthropic"]["run_rate_definition"])}
+OpenAI: {ui.esc(src["openai"]["basis"]) if src.get("openai") else ""}
 Growth is compared over 3-month windows, interpolated on a log scale between reported points, so seasonal dips
 don't look like a trend change.<br><br>
 <b>CDS-implied default risk</b> = 1 − e<sup>−hazard × years</sup>, hazard = spread ÷ (1 − 40% recovery). There is no free
@@ -142,11 +144,12 @@ def render(data):
                 f'<b>{100 * r["g3_prev"]:.1f}%</b> in the 3 months before.</span></div>')
     oai = m.get("openai")
     gross = src.get("openai", {}).get("gross_comparable")
+    ant_then = gross and metrics.value_at([(r["date"], r["value"]) for r in src["anthropic"]["run_rate_b"]], gross["date"])
     verdicts = verdict("Anthropic", rr) + (verdict("OpenAI", oai, " (net of partners)") if oai else "")
     compare = (f'<p class="note-s">Levels are not like for like: OpenAI reports its own share (net), Anthropic a broader '
                f'measure. On the basis investors use to compare the two, OpenAI was about ${gross["value"]:.0f}B in late '
-               f'September vs Anthropic\'s ~$71B ({link(gross["url"], "CNBC")}). Compare growth rates, not levels.</p>'
-               if oai and gross else "")
+               f'September vs Anthropic\'s ~${ant_then:.0f}B ({link(gross["url"], "CNBC")}). Compare growth rates, not levels.</p>'
+               if oai and ant_then else "")
     body = f"""<div class="ai">
 {_scorecard(m)}
 {ui.section_label('Demand — AI lab run-rate revenue')}

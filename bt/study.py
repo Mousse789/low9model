@@ -27,7 +27,6 @@ from datetime import date
 from .bars import Loader, iso
 from . import regimes as regime_defs
 from .stats import DateGroups, summarize, same_day_edge_diff
-from .signals import SMA
 
 MAX_ENTRY_GAP = 5          # trading days
 ENDED_IF_STALE = 10        # a series whose last bar is this many trading days before the

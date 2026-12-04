@@ -7,9 +7,10 @@ light/dark theme and one set of components. Tools so far:
 - **Low-9 / High-9** (Signals): a TD Sequential scanner (九转序列), daily and weekly.
 - **Backtests** (Research): results from the `bt` framework, which tests every signal from
   1990 to now against random entry, with pre-registered hypothesis tests.
-- **AI Trade** (Macro): is the AI trade healthy or in danger? CoreWeave credit stress (CDS and a
-  stock-implied default probability, liquidity vs maturities from its 10-Q), Anthropic's revenue
-  trend (from its IPO prospectus), and wider gauges: semis, capex, Nvidia, credit spreads.
+- **AI Trade** (Macro): is the AI trade healthy or in danger? Key fundamentals only, not share
+  prices: AI lab revenue (Anthropic and OpenAI run-rate growth, Anthropic quarterly revenue),
+  the buildout (Big-5 capex, Nvidia revenue), its funding (capex vs operating cash flow,
+  CoreWeave and Oracle credit) and profitability (Anthropic compute cost per revenue dollar).
   Refresh with `python desk.py run ai`; hand-entered filing numbers live in
   `tools/ai/sources.json`, each with its source link. SEC EDGAR requires a contact in
   requests: put `{"sec_user_agent": "name email"}` in `local.json` (git-ignored).
@@ -47,8 +48,9 @@ kit/                    the shared site framework
 tools/
   low9/                 one folder per tool (see below)
   backtests/            shows the newest bt results (reads data/bt/results/)
+  ai/                   AI Trade: sources.json (hand-entered) + SEC fundamentals
 bt/                     backtest framework (see bt/README.md)
-tests/                  bt verification suite: python -m bt test
+tests/                  all tests: python -m unittest discover -s tests -t .
 data/                   each tool's latest output, data/<slug>.json   (git-ignored)
 site/                   the built HTML                                (git-ignored)
 ```
@@ -151,14 +153,6 @@ python occ.py            # every historical 9 with its features -> occ.json
 python pe_list.py        # market caps for those tickers        -> pe.json
 python score_model.py    # fit + time-split validation          -> model.json
 ```
-
-### Other files
-
-- `fetch_series.py` adds 6-month sparkline series (`spark`, `chg`). The new page doesn't
-  use it.
-- `app_builder_legacy.py` is the earlier standalone interactive dashboard (search,
-  sort, sparklines). It still works on its own (`python app_builder_legacy.py in.json
-  out.html`) but isn't part of the site.
 
 ## License
 

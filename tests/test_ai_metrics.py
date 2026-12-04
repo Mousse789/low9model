@@ -89,7 +89,7 @@ class SourcesTest(unittest.TestCase):
 class AnalysisTest(unittest.TestCase):
     def test_builds_from_sources_without_live_data(self):
         src = json.loads(SOURCES.read_text(encoding="utf-8"))
-        m = analysis.build(src, {"prices": {}, "fundamentals": {}, "fred": {}})
+        m = analysis.build(src, {"fundamentals": {}})
         keys = {s["key"] for s in m["signals"]}
         self.assertTrue({"crwv_cds", "crwv_refi", "crwv_cov", "ant_rr", "oai_rr", "ant_qoq", "ant_compute", "orcl_cds"} <= keys)
         self.assertEqual({s["group"] for s in m["signals"]}, {"Demand", "Funding", "Profitability"})

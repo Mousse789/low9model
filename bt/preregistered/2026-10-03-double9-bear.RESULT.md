@@ -1,6 +1,6 @@
 # Result: 2026-10-03-double9-bear
 
-Run 2026-10-04T06:52:09+00:00 on snapshot 2026-10-03 (fingerprint f1d6f4a48ecaf911), code e273303 (bt source b3ca931790df0fde). Registration: [2026-10-03-double9-bear.md](2026-10-03-double9-bear.md). Full numbers: `data/bt/results/20261003-235209-prereg-double9-bear.json`.
+Run 2026-10-04T06:52:09+00:00 on snapshot 2026-10-03 (fingerprint f1d6f4a48ecaf911), code 6a19cb3 (bt source b3ca931790df0fde). Registration: [2026-10-03-double9-bear.md](2026-10-03-double9-bear.md). Full numbers: `data/bt/results/20261003-235209-prereg-double9-bear.json`. Commit IDs were updated after a history rewrite on 2026-12-03 that changed only the author email; the code is identical (same bt source hash).
 
 ## Verdict: NOT SUPPORTED
 

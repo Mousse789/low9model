@@ -12,8 +12,8 @@ bt/audits/<date>.md. Each check reports PASS, FAIL, WARN (needs a human look) or
   site      pages show exactly the numbers in the result files
   results   every result file traces to this snapshot and to committed code
 """
-import json, random, re, subprocess, sys, time, unittest, urllib.request
-from datetime import date, datetime, timezone
+import json, random, re, subprocess, sys, time, urllib.request
+from datetime import date
 from pathlib import Path
 
 from .bars import Loader, iso

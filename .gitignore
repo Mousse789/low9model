@@ -1,6 +1,5 @@
 *.json
 !tools/*/model.json
-dashboard_*.html
 __pycache__/
 data/
 site/

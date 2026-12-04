@@ -1,6 +1,6 @@
 # Result: 2026-10-04-rsi-ensembles
 
-Run 2026-10-04T17:45:23+00:00 on snapshot 2026-10-03 (fingerprint f1d6f4a48ecaf911), code 0756b4c (bt source 47516a25acf3d012). Registration: [2026-10-04-rsi-ensembles.md](2026-10-04-rsi-ensembles.md). Full numbers: `data/bt/results/20261004-104523-prereg-rsi-ensembles.json`.
+Run 2026-10-04T17:45:23+00:00 on snapshot 2026-10-03 (fingerprint f1d6f4a48ecaf911), code f57b3c0 (bt source 47516a25acf3d012). Registration: [2026-10-04-rsi-ensembles.md](2026-10-04-rsi-ensembles.md). Full numbers: `data/bt/results/20261004-104523-prereg-rsi-ensembles.json`. Commit IDs were updated after a history rewrite on 2026-12-03 that changed only the author email; the code is identical (same bt source hash).
 
 ## Verdicts (S&P 500, 10-day same-day edge, percentage points)
 

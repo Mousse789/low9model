@@ -1,6 +1,6 @@
 # Result: 2026-10-04-rsi-divergence
 
-Run 2026-10-05T00:33:43+00:00 on snapshot 2026-10-03 (fingerprint f1d6f4a48ecaf911), code 04db89b (bt source 1f9869b8da924212). Registration: [2026-10-04-rsi-divergence.md](2026-10-04-rsi-divergence.md). Full numbers: `data/bt/results/20261004-173343-prereg-rsi-divergence.json`.
+Run 2026-10-05T00:33:43+00:00 on snapshot 2026-10-03 (fingerprint f1d6f4a48ecaf911), code b4801bd (bt source 1f9869b8da924212). Registration: [2026-10-04-rsi-divergence.md](2026-10-04-rsi-divergence.md). Full numbers: `data/bt/results/20261004-173343-prereg-rsi-divergence.json`. Commit IDs were updated after a history rewrite on 2026-12-03 that changed only the author email; the code is identical (same bt source hash).
 
 ## Verdicts (liquidity ranks 2,001-3,000, 20-day same-day edge, 97.5% intervals, percentage points)
 

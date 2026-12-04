@@ -9,7 +9,7 @@ validator excluded (check.json) — that decision is audited separately.
 Agreement with bt on every (strategy, horizon, date) cell, over the whole universe, is
 evidence the production pipeline computes what its specification says.
 """
-import csv, gzip, hashlib, io, json
+import csv, gzip, hashlib, json
 from datetime import date, datetime, timezone
 from pathlib import Path
 

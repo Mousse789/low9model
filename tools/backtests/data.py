@@ -1,7 +1,6 @@
 """Read the latest bt result files (data/bt/results/) for display. Never computes results —
 it only selects and reshapes what `python -m bt ...` wrote."""
 import json
-from pathlib import Path
 
 from kit.config import ROOT
 
