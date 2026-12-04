@@ -1,0 +1,12 @@
+{
+  "name": "example_low9_rsi2",
+  "description": "Example only: daily low-9 completes today, with RSI(2) below 10 on this bar or one of the 2 before.",
+  "direction": "long",
+  "rule": "all",
+  "within": 3,
+  "anchor": "td",
+  "components": [
+    {"id": "td", "type": "td_setup", "side": "buy", "count": 9},
+    {"id": "rsi", "type": "rsi_below", "n": 2, "level": 10}
+  ]
+}

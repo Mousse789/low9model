@@ -1,0 +1,48 @@
+[
+  {
+    "name": "wlow9",
+    "description": "Baseline — a finished week completes the weekly TD buy setup (weekly low-9).",
+    "direction": "long",
+    "components": [{"id": "w", "type": "weekly_td_setup", "side": "buy", "count": 9}]
+  },
+  {
+    "name": "wlow9_weekly_div",
+    "description": "D1 — weekly low-9 completes in a week that shows a bullish weekly RSI(14) divergence.",
+    "direction": "long",
+    "rule": "all",
+    "anchor": "w",
+    "components": [{"id": "w", "type": "weekly_td_setup", "side": "buy", "count": 9},
+                   {"id": "div", "type": "rsi_bull_divergence", "timeframe": "weekly", "n": 14, "pivot": 2,
+                    "min_sep": 3, "max_sep": 26, "window": 1}]
+  },
+  {
+    "name": "wlow9_no_weekly_div",
+    "description": "D1 complement — weekly low-9 completes without a bullish weekly RSI(14) divergence that week.",
+    "direction": "long",
+    "rule": "all",
+    "anchor": "w",
+    "components": [{"id": "w", "type": "weekly_td_setup", "side": "buy", "count": 9},
+                   {"id": "div", "type": "rsi_bull_divergence", "timeframe": "weekly", "n": 14, "pivot": 2,
+                    "min_sep": 3, "max_sep": 26, "window": 1, "not": true}]
+  },
+  {
+    "name": "wlow9_daily_div",
+    "description": "D2 — weekly low-9 completes with a bullish daily RSI(14) divergence on one of the last 5 trading days.",
+    "direction": "long",
+    "rule": "all",
+    "anchor": "w",
+    "components": [{"id": "w", "type": "weekly_td_setup", "side": "buy", "count": 9},
+                   {"id": "div", "type": "rsi_bull_divergence", "timeframe": "daily", "n": 14, "pivot": 2,
+                    "min_sep": 5, "max_sep": 60, "window": 5}]
+  },
+  {
+    "name": "wlow9_no_daily_div",
+    "description": "D2 complement — weekly low-9 completes without a bullish daily RSI(14) divergence in the last 5 trading days.",
+    "direction": "long",
+    "rule": "all",
+    "anchor": "w",
+    "components": [{"id": "w", "type": "weekly_td_setup", "side": "buy", "count": 9},
+                   {"id": "div", "type": "rsi_bull_divergence", "timeframe": "daily", "n": 14, "pivot": 2,
+                    "min_sep": 5, "max_sep": 60, "window": 5, "not": true}]
+  }
+]

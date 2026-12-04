@@ -1,3 +1,8 @@
 *.json
-dashboard_*.html
+!tools/*/model.json
 __pycache__/
+data/
+site/
+!bt/strategies/specs/*.json
+local.json
+!tools/ai/sources.json
